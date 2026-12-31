@@ -31,6 +31,16 @@ agent-watch --all                  # agents of every project
 
 Press `a` to also show finished agents and `q` to quit. `agent-watch --help` lists everything else.
 
+## Notifications
+
+You get a message when:
+
+- Claude needs your answer, or is done after a minute or more
+- an agent is stuck: the same thing failed twice, or three things in a row
+- agents are done
+
+In kitty they only come while you can't see the pane. `--no-notify` turns them off.
+
 ## What he acts out
 
 | | | | |
@@ -39,10 +49,14 @@ Press `a` to also show finished agents and `q` to quit. `agent-watch --help` lis
 | Running tests | Writing code | Reading | Searching code |
 | ![](docs/web.gif) | ![](docs/git.gif) | ![](docs/building.gif) | ![](docs/plumbing.gif) |
 | Searching the web | Using git | Building | Other work |
-| ![](docs/cheering.gif) | ![](docs/falling.gif) | ![](docs/waiting.gif) | ![](docs/sleeping.gif) |
-| Tests passed | Tests failed | Waiting for you | Idle |
+| ![](docs/cheering.gif) | ![](docs/falling.gif) | ![](docs/stuck.gif) | ![](docs/waiting.gif) |
+| Tests passed | Tests failed | Stuck | Waiting for you |
 
-The main session summons each new agent with a spell. Agents wave goodbye when they are done, get tired after an hour, and dress for the season.
+The main session summons each new agent with a spell. When an agent is done, it hands over its report and waves goodbye:
+
+![A cat Clawd sends up a scroll; a Clawd in a top hat catches it, reads it and ticks it off](docs/handover.gif)
+
+Agents also get tired after an hour, and dress for the season.
 
 **[See all the animations in the gallery](https://rentheprogrammer.github.io/shellevision/)**, where you can also dress Clawd yourself.
 
@@ -70,6 +84,7 @@ clawd_size  = "large"     # or "small"
 clawd_color = "teal"      # a name, a hex colour, or "accent" for each card's own
 accessories = true        # hats and glasses
 main = true               # a card for the main session
+notify = true             # or false, or some of ["waiting", "stuck", "done"]
 hours = 3                 # how far back to look
 update_check = true       # look for a new release once a day
 ```

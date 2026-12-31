@@ -66,6 +66,22 @@ func TestPrecedence(t *testing.T) {
 	testkit.Equal(t, "flags", testkit.Words(o.Hours, o.Main, o.Clawd, o.ClawdSize, o.ClawdStyle, *o.ClawdColor, o.Accessories, o.ShowAll), "9 true false small text [1 2 3] true true")
 }
 
+func TestNotifySetting(t *testing.T) {
+	p := places(t)
+	for value, want := range map[string]string{"true": "[waiting stuck done]", "false": "[]", `["stuck"]`: "[stuck]", "[]": "[]"} {
+		p.set(t, "notify = "+value+"\n", "")
+		o, stderr := p.options(t)
+		testkit.Equal(t, value, fmt.Sprint(o.Notify), want)
+		testkit.Equal(t, "stderr", stderr, "")
+	}
+	p.set(t, "notify = [\"nope\"]\n", "")
+	o, stderr := p.options(t)
+	testkit.Contains(t, stderr, "notify")
+	testkit.Equal(t, "default", len(o.Notify), 3)
+	o, _ = p.options(t, "--no-notify")
+	testkit.Equal(t, "flag", len(o.Notify), 0)
+}
+
 func TestWrongConfig(t *testing.T) {
 	p := places(t)
 	p.set(t, "hours = \"x\"\nmain = 3\nclawd = 1\nclawd_size = \"huge\"\nclawd_color = 7\nrare_rate = 2\nunknown = 1\ntests = 4\n[types]\nz = 1\n[types.x]\ncolors = [\"nope\"]\nlabel = \"\"\n", "hours = 2\n")

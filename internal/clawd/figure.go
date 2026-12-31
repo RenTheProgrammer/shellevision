@@ -46,7 +46,7 @@ func (f figure) face(p Pose, y int, happy, asleep bool, things picture) {
 	his, k, mood := p.His, p.K, p.Mood
 	drop := func(x, yy int, colour ansi.RGB) { things[point{x, yy}] = RGBA{colour[0], colour[1], colour[2], 255} }
 	yawns, sneezes := mood == "tired" && 24 <= k && k < 36, mood == "sneeze" && 4 <= k && k < 18
-	closed := asleep || 42 <= k && k < 45 || yawns || sneezes
+	closed := asleep || 42 <= k && k < 45 || yawns || sneezes || p.Mode == "stuck" && k%12 >= 4 && k%12 < 8
 	aside := kit.Btoi(mood == "glance" && 4 <= k && k < 42) // he looks at you, and winks
 	for _, x := range []int{9 - aside, 16 - aside} {
 		switch {

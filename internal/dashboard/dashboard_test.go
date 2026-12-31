@@ -76,6 +76,7 @@ func TestSpell(t *testing.T) {
 	stranger := newcomer("stranger", 99)
 	stranger.Path = "/x/projects/-p/zzz/subagents/agent-stranger.jsonl"
 	scene := func(at float64, who ...*transcript.Agent) string {
+		s.relate([]*transcript.Agent{wizard}, who)
 		s.meet(who, testkit.TestNow+at)
 		var out []string
 		for _, a := range who {
@@ -88,7 +89,48 @@ func TestSpell(t *testing.T) {
 	b := newcomer("b", -3)
 	testkit.Equal(t, "again", scene(3, wizard, a, b), "casting 0, appearing 36, appearing 0")
 	testkit.Equal(t, "over", scene(8, wizard, a, b), "-, -, -")
-	testkit.Lacks(t, scene(0, newcomer("alone", 1)), "appearing") // nobody there to cast it
+	s.relate(nil, []*transcript.Agent{a})
+	a.Started, s.acts = testkit.TestNow, pixels().acts
+	testkit.Lacks(t, playing(s.act(a, testkit.TestNow)), "appearing") // nobody there to cast it
+}
+
+func TestHandover(t *testing.T) {
+	s := pixels()
+	wizard, a := mainSession("busy", testkit.Typed(testkit.TestNow-99, "x"), testkit.Used(testkit.TestNow-1, "Agent", nil)), worker("a", "reading", 1)
+	v := View{Sessions: []*transcript.Agent{wizard}, Agents: []*transcript.Agent{a}, Opts: testOptions(s)}
+	scenes := func(at float64) string {
+		testkit.Swap(t, &clock.Now, func() float64 { return testkit.TestNow + at })
+		text := testkit.Strip(v.Frame(80, 99, 0))
+		return testkit.Words(playing(s.act(wizard, testkit.TestNow+at)), playing(s.act(a, testkit.TestNow+at)), strings.Contains(text, "job done"))
+	}
+	a.TitleName = "job done"
+	scenes(-1)
+	feed(a, testkit.Used(testkit.TestNow, "SubagentHandback", nil))
+	testkit.Equal(t, "starts", scenes(0), "receiving 0 handing over 0 true")
+	testkit.Equal(t, "in time", scenes(2), "receiving 24 handing over 24 true")
+	for _, at := range []float64{4.1, 5, 9, 14, 20} { // he leaves, and doesn't come back to wave
+		testkit.Equal(t, "over", scenes(at), "- - false")
+	}
+	v.Sessions = nil
+	b := worker("b", "reading", 1)
+	v.Agents = []*transcript.Agent{b}
+	scenes(29)
+	feed(b, testkit.Used(testkit.TestNow+30, "SubagentHandback", nil))
+	scenes(30)
+	testkit.Equal(t, "without the main session's card", playing(s.act(b, testkit.TestNow+30)), "waving 0")
+}
+
+func TestStuckOnACard(t *testing.T) {
+	testkit.At(t, testkit.TestNow)
+	a, s := worker("n", "running tests", 1), pixels()
+	a.Stuck = testkit.TestNow
+	testkit.Equal(t, "scene", playing(s.act(a, testkit.TestNow)), "stuck 0")
+	for level := range 5 {
+		testkit.Contains(t, testkit.Strip(card(a, 60, testkit.TestNow, 0, testOptions(nil), level)), "✗")
+	}
+	testkit.Contains(t, testkit.Strip(card(a, 60, testkit.TestNow, 0, testOptions(nil), 0)), "✗ stuck")
+	feed(a, testkit.Gave(testkit.TestNow, "== 1 failed in 0.1s =="))
+	testkit.Equal(t, "not only the failed test", playing(pixels().act(a, testkit.TestNow)), "stuck 0")
 }
 
 func TestGoodbye(t *testing.T) {

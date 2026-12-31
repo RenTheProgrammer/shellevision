@@ -20,7 +20,7 @@ type arguments struct {
 	all, done, once, split, noBig bool
 	version, checkUpdate          bool
 	main, clawd, accessories      *bool
-	updateCheck                   *bool
+	updateCheck, notify           *bool
 	hours                         *float64
 	size, style, rare, autoPlace  string
 	colour                        *string
@@ -33,7 +33,7 @@ func parseArguments(args []string) (arguments, error) {
 	a := arguments{interval: 0.12}
 	switches := map[string]*bool{"all": &a.all, "done": &a.done, "once": &a.once, "split": &a.split, "no-big": &a.noBig, "help": &a.help,
 		"version": &a.version, "check-update": &a.checkUpdate}
-	choices := map[string]**bool{"main": &a.main, "clawd": &a.clawd, "accessories": &a.accessories, "update-check": &a.updateCheck}
+	choices := map[string]**bool{"main": &a.main, "clawd": &a.clawd, "accessories": &a.accessories, "update-check": &a.updateCheck, "notify": &a.notify}
 	word := func(to *string, allowed ...string) func(string) bool {
 		return func(v string) bool { *to = v; return len(allowed) == 0 || slices.Contains(allowed, v) }
 	}
@@ -85,6 +85,12 @@ func (a arguments) options(path string, showAll bool, envColour string) (config.
 	}{{&o.Main, a.main}, {&o.Clawd, a.clawd}, {&o.Accessories, a.accessories}, {&o.UpdateCheck, a.updateCheck}} {
 		if set.from != nil {
 			*set.to = *set.from
+		}
+	}
+	if a.notify != nil {
+		o.Notify = nil
+		if *a.notify {
+			o.Notify = config.NotifyKinds
 		}
 	}
 	if a.hours != nil {

@@ -34,6 +34,8 @@ func TestDocs(t *testing.T) {
 	teal, violet := ansi.RGB{79, 209, 197}, ansi.RGB{183, 148, 246}
 	for name, clips := range map[string][]clipOf{
 		"spell":         {{"casting", Look{Species: "classic", Hat: "top hat"}, "", ansi.Orange}, {"appearing", Look{Species: "cat"}, "", ansi.Orange}},
+		"handover":      {{"handing over", Look{Species: "cat"}, "", ansi.Orange}, {"receiving", Look{Species: "classic", Hat: "top hat"}, "", ansi.Orange}},
+		"stuck":         {{"stuck", plainOne, "", ansi.Orange}},
 		"running-tests": {{"running tests", plainOne, "", ansi.Orange}},
 		"writing-code":  {{"writing code", Look{Species: "bot", Glasses: "square"}, "", ansi.Orange}},
 		"reading":       {{"reading", Look{Species: "cat", Glasses: "round"}, "", ansi.Orange}},
@@ -45,7 +47,6 @@ func TestDocs(t *testing.T) {
 		"cheering":      {{"cheering", plainOne, "", ansi.Orange}},
 		"falling":       {{"falling", plainOne, "", ansi.Orange}},
 		"waiting":       {{names.WaitingForYou, Look{Species: "cat"}, "", ansi.Orange}},
-		"sleeping":      {{"sleeping", Look{Species: "bean", Hat: "party"}, "", ansi.Orange}},
 		"looks": {{"starting", Look{Species: "cat", Hat: "crown"}, "", teal}, {"starting", Look{Species: "imp", Glasses: "shades"}, "", violet},
 			{"starting", Look{Species: "bot", Hat: "top hat"}, "shiny", ansi.Orange}, {"starting", Look{Species: "pup", Glasses: "round"}, "cosmic", ansi.Orange}, {"starting", Look{Species: "bean"}, "ghost", ansi.Orange}},
 	} {

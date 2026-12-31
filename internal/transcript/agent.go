@@ -49,7 +49,9 @@ type Agent struct {
 	Started, LastSeen, Ticked float64 // 0: not yet. ticked: when he last completed a to-do
 	done, endedTurn           bool
 	cwd                       string
-	Tests                     string // the latest summary
+	Tests                     string  // the latest summary
+	Stuck                     float64 // since when he keeps failing; 0: he doesn't
+	failures                  failures
 	Verdict                   *verdict
 
 	// the main session only
@@ -139,6 +141,8 @@ type record struct {
 
 type block struct {
 	Type, Text, Name string
+	ID, ToolUseID    string
+	IsError          bool
 	Input            map[string]any
 	Content          any
 }
@@ -167,6 +171,9 @@ func contents(content any) (text string, blocks []block, isText bool) {
 			b.Type, _ = fields["type"].(string)
 			b.Text, _ = fields["text"].(string)
 			b.Name, _ = fields["name"].(string)
+			b.ID, _ = fields["id"].(string)
+			b.ToolUseID, _ = fields["tool_use_id"].(string)
+			b.IsError, _ = fields["is_error"].(bool)
 			b.Input, _ = fields["input"].(map[string]any)
 			blocks = append(blocks, b)
 		}
@@ -202,6 +209,7 @@ func (a *Agent) consume(r *record) {
 	if prompt := asked(r); prompt != "" { // a new turn
 		a.brief, a.briefed, a.Started, a.Tools, a.lastTool, a.endedTurn = prompt, true, parseTime(r.Timestamp), 0, nil, false
 		a.Tests, a.Verdict = "", nil
+		a.Stuck, a.failures = 0, failures{}
 	} else if r.Type == "user" && !a.briefed {
 		return
 	}
@@ -240,6 +248,12 @@ func (a *Agent) consumeLine(r *record) {
 		for _, b := range blocks {
 			if b.Type == "tool_result" {
 				a.readResult(b)
+				switch a.failures.answered(b) {
+				case 1:
+					a.Stuck = a.LastSeen
+				case -1:
+					a.Stuck = 0
+				}
 			}
 		}
 	}
@@ -254,6 +268,7 @@ func (a *Agent) consumeLine(r *record) {
 		a.Tools++
 		a.endedTurn = false
 		a.lastTool = &toolUse{b.Name, b.Input}
+		a.failures.called(b.ID, b.Name, b.Input)
 		if list, ok := b.Input["todos"].([]any); ok && b.Name == "TodoWrite" {
 			before, had := a.Completed(), len(a.Todos) > 0
 			a.Todos = nil
@@ -419,6 +434,9 @@ func (a *Agent) Scene(extraTests []string) string {
 	}
 	return cmp.Or(activityTools[a.lastTool.name], phase)
 }
+
+// NeedsAnswer tells whether Claude stopped in the middle of a turn to ask something, such as for a permission.
+func (a *Agent) NeedsAnswer() bool { return a.State == "waiting" }
 
 // Status is running, idle or done; or for the main session, running or waiting.
 func (a *Agent) Status(now float64) string {
