@@ -21,8 +21,8 @@ Nothing is ever written.
   agent-watch --no-clawd    no animated Clawd in the running cards (--clawd: show him even if a config file doesn't)
   agent-watch --clawd-size large     the three-row Clawd (default: small, two rows); a hat adds a row
   agent-watch --clawd-style pixel    Clawd as a real picture with a scene for each activity, such as a treadmill
-                                     for running tests. He also cheers or falls when tests pass or fail, drops in
-                                     or hatches when he starts, ticks a box when a to-do is done, waves when he is
+                                     for running tests. He also cheers or falls when tests pass or fail, appears
+                                     by a spell of the main session (without its card he drops in or hatches), ticks a box when a to-do is done, waves when he is
                                      done (and a neighbour waves back) and sleeps when idle (idle agents: --done).
                                      He gets tired after an hour, and hats follow the season. In terminals with kitty's graphics protocol. Elsewhere, in tmux and with --once he stays text (the default)
   agent-watch --no-accessories       no hats and glasses (--accessories: show them even if a config file doesn't)
@@ -992,6 +992,41 @@ def scenery(phase, k, y):
         elif k % 8 < 5:  # it shines
             for x, top in ((24, 4), (30, 3), (35, 4), (24, 18), (35, 18)):
                 things[x, top - k % 8 // 2] = GOLD
+    elif phase == "casting":  # the main session's spell, in time with "appearing" on the new agent's card
+        hand = 10 - k // 2 if k < 8 else 6 + (0, 1, 2, 1)[k // 3 % 4] if k < 40 else min(10, 6 + (k - 40) // 2)
+        tip, lights = hand - 5, (GOLD, (255, 250, 225), (190, 160, 255), (120, 225, 215))
+        for i in range(5):  # the wand
+            things[24 + i, hand - i] = (244, 240, 228) if i == 4 else (112, 76, 48)
+        if k < 8:  # light gathers at its tip
+            for n in range(6):
+                angle, far = n * math.tau / 6 + k * 0.4, 8 - k
+                things[29 + round(far * math.cos(angle)), tip + round(far * math.sin(angle))] = lights[n % 4]
+        elif k < 40:  # and streams away, down to the others
+            for n in range(12):
+                age = (k - 8 + n * 7) % 20
+                if age <= k - 8:
+                    things[29 + round(age * 0.3 + 2 * math.sin(age / 2 + n)), tip + age] = lights[n % 4]
+        size = 1 if k < 8 else 4 if k < 11 else 2 if k < 40 else 0
+        for i in range(-size, size + 1):
+            things[29 + i, tip] = things[29, tip + i] = (255, 250, 225) if abs(i) < 2 else GOLD
+        if 8 <= k < 11:  # the flash
+            for i in (-2, 2):
+                things[29 + i, tip + i] = things[29 + i, tip - i] = GOLD
+    elif phase == "appearing":  # by that spell: a star falls, and he comes out of the light
+        ring = min(10, 3 + k) if k < 38 else 48 - k
+        for x in range(13 - ring, 13 + ring):
+            if (x + k // 3) % 3 or k >= 12:
+                things[x, 21] = (*GOLD, 255 if k >= 12 else 150)
+        if 8 <= k < 13:
+            rect(12, (k - 8) * 5 - 3, 2, 4, (255, 250, 225))
+        beam = min(9, (k - 11) * 2) if k < 32 else 9 - (k - 31)
+        if 12 <= k < 40:
+            for x in range(13 - beam, 13 + beam):
+                strength = 210 - 150 * abs(x + 0.5 - 13) / beam + 20 * math.sin(k + x)
+                rect(x, ART_TOP, 1, ART_H - 1 - ART_TOP, (255, 246, 205, round(strength)))
+        if 14 <= k < 46:
+            for n in range(9):  # motes rise in it
+                things[3 + n * 7 % 20, 20 - (k + n * 5) % 22] = (255, 255, 255) if n % 3 else GOLD
     elif phase == "dropping in":  # dust where he lands
         if 10 <= k < 20:
             puff = (k - 10) // 2
@@ -1224,7 +1259,7 @@ def pixel_art(his, tier, k, mode, body, accent, mood=""):
     mood: "tired", one of MOMENTS or ""."""
     grid, ghost, runs = {}, tier == "ghost", mode in ("running tests", "falling")
     walk = step = k % 4 if runs else k // 3 % 4 if mode in WALKS or (mode == "waving" and k >= 24) else 0
-    happy = mode in ("cheering", "waving", "greeting") or (mode in ("ticking", "hatching", "dropping in") and k >= 24) or (mode == "plumbing" and k >= 34)
+    happy = mode in ("cheering", "waving", "greeting") or (mode in ("ticking", "hatching", "dropping in") and k >= 24) or (mode in ("casting", "appearing") and k >= 40) or (mode == "plumbing" and k >= 34)
     asleep = mode == "sleeping"
     waits = mode in ("working", "plumbing", "checking", "waiting", HELPED, "git", "searching code", "searching the web", "building")  # he breathes and taps a foot
     lift = 1 if walk % 2 or ((ghost or waits) and k % 24 < 12) else 0  # he bobs as he walks; a ghost floats
@@ -1414,8 +1449,11 @@ def pixel_art(his, tier, k, mode, body, accent, mood=""):
     grid = {**{move(*spot): c for spot, c in him.items()}, **{move_hat(*spot): c for spot, c in grid.items()}}
 
     out, phase = {}, k / LOOP
+    glow = max(0, min(1, (40 - k) / 14)) if mode == "appearing" else 0  # he starts as pure light
     for (x, yy), (colour, shade) in grid.items():
         if not (0 <= x < SCENE_W and ART_TOP <= yy < ART_H):
+            continue
+        if mode == "appearing" and yy < 22 - (k - 18) * 3:  # from his feet up
             continue
         alpha, painted = 255, isinstance(colour, str)
         if painted:
@@ -1433,14 +1471,16 @@ def pixel_art(his, tier, k, mode, body, accent, mood=""):
             rgb = lerp(rgb, (255, 252, 230), 0.85 * max(0, 1 - abs(x + yy - phase * 90 + 8) / 4))
         if ghost:
             alpha = round(255 * (0.55 + 0.2 * math.sin(phase * math.tau)) * (1 if painted else 1.25))
+        if glow:
+            rgb = lerp(rgb, (255, 252, 235), glow)
         out[x, yy] = (*rgb, min(255, alpha))
     if tier == "cosmic":  # stars at empty places
         for n, (x, yy) in enumerate(((2, 5), (23, 8), (1, 17), (24, 17), (4, 2), (21, 2))):
             glow = math.sin((phase * 2 + n / 6) * math.tau)
             if glow > 0.3 and (x, yy) not in out:
                 out[x, yy] = (*hsl(360 * (n / 6 + phase), 0.7, 0.85), round(255 * glow))
-    out.update({spot: (*colour, 255) for spot, colour in things.items()
-                if 0 <= spot[0] < SCENE_W and ART_TOP <= spot[1] < ART_H})
+    out.update({spot: (*colour, 255)[:4] for spot, colour in things.items()
+                if (mode != "appearing" or spot not in out) and 0 <= spot[0] < SCENE_W and ART_TOP <= spot[1] < ART_H})
     return out
 
 def scaled(art, width, scale, mirror, top):
@@ -1468,12 +1508,16 @@ class Sprites:
         self.live = set()  # (image, placement) on the screen now
         self.agents = {}   # agent id -> its placement number
         self.acts = {}     # agent id -> the last thing he reacted to, and when that began
+        self.summoned = {}   # agent id -> the id of the main session whose card is shown too
+        self.casting = {}    # session id -> the art frame of his spell
         self.greeter = None  # (agent id, art frame) of who waves back at one who leaves
         self.pending = []
 
     def act(self, a, now):
         """What he does instead of his work: (scene, art frame), with None for a scene that goes on; or None.
         A reaction starts when it is first seen here and plays once, to its end unless he is done. Old news gets none."""
+        if a.id in self.casting:
+            return "casting", self.casting[a.id]
         status = a.status(now)
         if status == "idle":
             return "sleeping", None
@@ -1481,7 +1525,8 @@ class Sprites:
             events = [("waving", a.last_ts or 0)]
         else:
             arrives = a.started and not isinstance(a, Session)  # a session's next turn is no arrival
-            events = [(("dropping in", "hatching")[digest("arrival", a.id) % 2], a.started)] if arrives else []
+            entrance = "appearing" if a.id in self.summoned else ("dropping in", "hatching")[digest("arrival", a.id) % 2]
+            events = [(entrance, a.started)] if arrives else []
             if a.ticked:
                 events.append(("ticking", a.ticked))
             if a.verdict:
@@ -1500,13 +1545,18 @@ class Sprites:
         return None
 
     def meet(self, shown, now):
-        """While someone waves goodbye, the nearest running agent below him waves back."""
-        self.greeter = None
+        """While someone waves goodbye, the nearest running agent below him waves back. And a main session casts the
+        spell that its new agents appear by."""
+        self.greeter, self.casting = None, {}
+        self.summoned = {a.id: s.id for s in shown if isinstance(s, Session) for a in shown if f"/{s.id}/" in a.path}
         for i, a in enumerate(shown):
             scene, k = self.act(a, now) or ("", 0)
             if scene == "waving" and k < 24:
                 below = next((b for b in shown[i + 1:] if b.status(now) == "running"), None)
                 self.greeter = below and (below.id, k)
+            if scene == "appearing":  # of several, the newest counts
+                owner = self.summoned[a.id]
+                self.casting[owner] = min(k, self.casting.get(owner, k))
 
     def other_job(self, a):
         """Work without a scene of its own alternates between two jobs, three loops (12 seconds) each."""

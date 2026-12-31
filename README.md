@@ -24,7 +24,7 @@ Open panes keep running the code they started with: after a change, quit with `q
 
 ## Pixel style
 
-Clawd has a scene for each activity: running tests, writing code or tests, checking, reading, searching code or the web, git, building, waiting. He reacts when he starts, when tests pass or fail, when a to-do is done and when he finishes, and a neighbour waves back. After an hour he gets tired, and hats follow the season. The text style shows none of this beyond its own few scenes.
+Clawd has a scene for each activity: running tests, writing code or tests, checking, reading, searching code or the web, git, building, waiting. The main session summons its new agents with a spell. He reacts when he starts, when tests pass or fail, when a to-do is done and when he finishes, and a neighbour waves back. After an hour he gets tired, and hats follow the season. The text style shows none of this beyond its own few scenes.
 
 ## Test
 

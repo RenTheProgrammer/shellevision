@@ -900,7 +900,7 @@ class Life(Reactions):
     """New scenes, reactions and moods. Pixel style only."""
     test_verdict = test_reaction_plays_once = test_old_news = test_waves_then_leaves = test_place_in_the_list_while_waving = None
     test_sleeps = test_text_style_and_no_clawd = None
-    MORE = ("ticking", "dropping in", "hatching", "greeting")
+    MORE = ("ticking", "dropping in", "hatching", "greeting", "casting", "appearing")
     def art(self, m, k, look=aw.Look(), tier=None, mood=""): return aw.pixel_art(look, tier, k, m, (1, 2, 3), (4, 5, 6), mood)
     def test_art(self):
         frames = lambda m, mood="": [repr(sorted(self.art(m, k, mood=mood).items())) for k in range(aw.LOOP)]
@@ -908,7 +908,8 @@ class Life(Reactions):
         for m in NEW: self.assertGreaterEqual(len(set(everything[m])), 8, m); self.assertTrue(all(len(set(everything[m][k:k + 13])) > 1 for k in range(aw.LOOP - 13)), m)
         self.assertEqual(len({f[20] for f in everything.values()}), len(everything))
         for mood in ("tired", *aw.MOMENTS): self.assertNotEqual(frames("working", mood), frames("working"), mood)
-        for f in (self.art("dropping in", 0), self.art("git", 0)): self.assertGreater(len(f), 10)  # never an empty picture
+        for f in (self.art("dropping in", 0), self.art("git", 0)): self.assertGreater(len(f), 10)
+        self.assertGreater(len(self.art("appearing", 0)), 2); self.assertFalse(any(self.art("appearing", k).get((12, 15)) == (1, 2, 3, 255) for k in range(30))); self.assertEqual(self.art("appearing", 47)[12, 15], (1, 2, 3, 255))  # never an empty picture
     def test_fits(self):
         hats = ("", *aw.HATS, "santa", "witch")
         cases = [(m, "") for m in (*NEW, *self.MORE)] + [(m, mood) for m in (*TOOLS, *NEW) for mood in ("tired", *aw.MOMENTS)]
@@ -1033,6 +1034,16 @@ class MainSession(unittest.TestCase):
                         for k in range(0, aw.LOOP, 9):
                             for (x, y), p in aw.pixel_art(aw.Look(sp, hat=hat), tier, k, aw.WAITING, (1, 2, 3), (4, 5, 6), mood).items():
                                 if not (0 <= x < aw.SCENE_W and aw.ART_TOP <= y < aw.ART_H and all(0 <= v <= 255 for v in p)): self.fail((sp, hat, x, y, p))
+    def test_spell(self):
+        c = aw.Sprites(); c.cell = (10, 20); main = self.session(self.human("x"), self.tool("Agent", 1), state="busy"); other = self.session(self.human("y"), state="busy"); other.id = "other"
+        def new(name, age, session="abc"): a = agent(name); a.started = self.now - age; a.path = f"/x/projects/-p/{session}/subagents/agent-{name}.jsonl"; return a
+        a, old = new("a", 1), new("old", 99); at = lambda t, *who: (c.meet(who, self.now + t), [c.act(x, self.now + t) for x in who])[1]
+        self.assertEqual(at(0, main, other, old, a), [("casting", 0), None, None, ("appearing", 0)]); self.assertEqual(at(2, main, other, old, a), [("casting", 24), None, None, ("appearing", 24)])
+        b = new("b", -3); self.assertEqual(at(3, main, a, b), [("casting", 0), ("appearing", 36), ("appearing", 0)])  # a second one: he starts again
+        self.assertEqual(at(8, main, a, b), [None] * 3)
+        self.assertIn(at(0, new("alone", 1))[0][0], ("dropping in", "hatching")); self.assertIn(at(0, main, new("stranger", 1, "zzz"))[1][0], ("dropping in", "hatching"))  # nobody there to cast it
+        c.__init__(); c.cell = (10, 20); lines, g = c.flush(aw.frame([new("a", 1)], 80, 99, 0, False, aw.Options(rare_rate=0, clawd_style="pixel", sprites=c), sessions=[main]), 99)
+        self.assertEqual(g.count("a=p,"), 2); self.assertEqual(c.casting, {"abc": 0}); self.assertEqual({k[0][3] for k in c.known}, {"casting", "appearing"})
     def put(self, name, folder=None, pid=None, status="busy", start=None):
         path = os.path.join(folder or self.dir, name + ".jsonl")
         with open(path, "w") as f: f.write(json.dumps(self.human(name)) + "\n")
