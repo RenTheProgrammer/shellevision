@@ -1,4 +1,4 @@
-// Package golden loads what the original Python version did, for the tests to compare with.
+// Package golden loads recorded results, for the tests to compare with.
 package golden
 
 import (
@@ -17,8 +17,7 @@ import (
 	"github.com/RenTheProgrammer/shellevision/internal/ansi"
 )
 
-// testdata/golden.json.gz holds what the original Python agent-watch did with made-up transcripts (testdata/golden.py). The
-// Python version is in python/, for reference.
+// testdata/golden.json.gz holds what agent-watch does with made-up transcripts. The flag -update records its drawings again.
 
 // Agent is a made-up agent and the lines of its transcript.
 type Agent struct {

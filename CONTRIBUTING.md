@@ -31,7 +31,7 @@ Open panes keep running the program they started with: after a new build, quit w
 
 ## Tests
 
-agent-watch was first written in Python. That version is in `python/`, for reference. `testdata/golden.json.gz` records what it did with made-up transcripts, and the tests check that this one does the same.
+`testdata/golden.json.gz` records what the dashboard draws for made-up transcripts, down to every pixel, and the tests check that it still does.
 
 After changing on purpose what the dashboard draws, record the new results and check the change by eye:
 

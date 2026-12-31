@@ -1,5 +1,5 @@
 #!/bin/sh
-# Tries install.sh with the builds in dist/, from a web server on this machine. Usage: scripts/test-install.sh v1.2.3
+# Tries install.sh with the builds in dist/. Usage: scripts/test-install.sh v1.2.3
 set -eu
 version=${1:?usage: scripts/test-install.sh v1.2.3}
 cd "$(dirname "$0")/.."
@@ -7,11 +7,8 @@ tmp=$(mktemp -d)
 mkdir -p "$tmp/web/latest" "$tmp/web/download"
 cp -r dist "$tmp/web/latest/download"
 cp -r dist "$tmp/web/download/$version"
-python3 -u -m http.server 0 --bind 127.0.0.1 --directory "$tmp/web" >"$tmp/log" 2>&1 &
-server=$!
-trap 'kill $server; rm -rf "$tmp"' EXIT
-until grep -q 'port [0-9]' "$tmp/log"; do sleep 0.1; done
-AGENT_WATCH_RELEASES=http://127.0.0.1:$(sed -n 's/.*port \([0-9]*\).*/\1/p' "$tmp/log" | head -1)
+trap 'rm -rf "$tmp"' EXIT
+AGENT_WATCH_RELEASES=file://$tmp/web # curl reads files too
 export AGENT_WATCH_RELEASES AGENT_WATCH_DIR="$tmp/a folder/bin"
 
 sh install.sh
