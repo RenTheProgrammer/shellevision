@@ -1,0 +1,28 @@
+# agent-watch
+
+A live, read-only terminal dashboard of Claude Code subagents: each agent's goal, progress, current work and status, with a Clawd that acts out what it is doing.
+
+One Python file, standard library only.
+
+## Run
+
+```sh
+./agent-watch            # the project of the current directory
+./agent-watch --all      # every project
+./agent-watch --split    # open in a kitty split
+./agent-watch --clawd-style pixel   # Clawd as a real picture (needs kitty's graphics protocol)
+./agent-watch --help     # all options, keys and config file settings
+```
+
+In Claude Code, `/agent-watch` opens the split. That skill runs `~/.claude/bin/agent-watch`, which is a symlink to the file here.
+
+Open panes keep running the code they started with: after a change, quit with `q` and reopen.
+
+## Test
+
+```sh
+python3 -B tests/test_agent_watch.py            # everything
+python3 -B tests/test_agent_watch.py Reactions  # one class
+```
+
+`python3 -m unittest` on the file doesn't work.
