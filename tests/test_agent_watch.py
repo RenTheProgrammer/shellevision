@@ -754,7 +754,7 @@ class Pixel(unittest.TestCase):
     def test_uploads_once_and_cleans_up(self):
         c = self.canvas(); a = agent("n", "working"); total = 0
         for i in range(900):
-            _, g = self.draw(c, a, i / 3, look=aw.Look()); total += g.count("a=t,"); self.assertEqual(len(c.live), 1)
+            with mock.patch.object(aw, "moment", lambda *_: ""): _, g = self.draw(c, a, i / 3, look=aw.Look()); total += g.count("a=t,"); self.assertEqual(len(c.live), 1)
         self.assertLessEqual(total, 2 * aw.LOOP); self.assertEqual(total, len(c.known))
         _, g = c.flush(["nothing"], 99); self.assertEqual(c.live, set()); self.assertIn("a=d,d=i", g)
         n = len(c.known); c.forget(); self.assertEqual(c.known, {}); self.assertEqual(c.flush([], 9)[1].count("a=d,d=I"), n)
@@ -863,5 +863,109 @@ class Reactions(unittest.TestCase):
         his = lambda m, k: sum(c[:3] == (1, 2, 3) for c in art(m, k).values())
         self.assertGreater(his("waving", 5), 50); self.assertEqual(his("waving", aw.LOOP - 1), 0)  # gone
         self.assertEqual(his("falling", 26), 0); self.assertGreater(his("falling", aw.LOOP - 1), 50)  # off the treadmill, and back
+
+class Activities(unittest.TestCase):
+    """The pixel style tells apart what the text style calls working, reading or checking."""
+    def scene(self, name, **inp):
+        a = agent("n"); a.last_tool = (name, inp); return a.scene()
+    def test_commands(self):
+        for want, commands in {
+            "searching code": ("grep -rn foo src", "cd /a/b && rg foo | head -5", "find . -name '*.py' | xargs cat", "x=1; grep a b | sort"),
+            "reading": ("cat a.txt", "sed -n '1,20p' a.py", "cd x && head -5 a | grep b", "ls -la; wc -l x", "cat a <<< grep"),
+            "git": ("git status --short", "cd x && git -C y diff | head", "gh pr view 3", "git log | grep fix"),
+            "building": ("npm run build", "npm ci && npm run lint", "dotnet build -c Release 2>&1 | tail -5", "pip install x", "uv pip install x", "docker compose build", "make", "go build ./...", "npx vite build"),
+            "waiting": ("sleep 60; cat log", "until grep -q x log; do sleep 5; done", "tail -f log", "wait"),
+            "checking": ("npm run lint", "npx tsc --noEmit", "ruff check . | grep x"),
+            "working": ("python3 x.py | head", "echo grep", "sed -i s/a/b/ x", "cat > x.sh <<'EOF'\ngit status\ngrep a\nEOF", "python3 - <<E\nfind\nE\necho hi", "node a.js 2>&1 | tail -20", "", "makeup", "echo 'a; git b'"),
+            "running tests": ("npm test", "dotnet test | grep Failed", "sleep 1; pytest"),
+        }.items():
+            for c in commands: self.assertEqual(self.scene("Bash", command=c), want, c)
+        self.assertEqual(self.scene("Bash", command="cat x.sh <<EOF | wc\ngit\nEOF\n"), "reading")
+    def test_tools(self):
+        for name, want in (("WebFetch", "searching the web"), ("WebSearch", "searching the web"), ("Grep", "searching code"), ("Glob", "searching code"), ("Agent", "waiting"), ("Read", "reading"), ("Skill", "working")):
+            self.assertEqual(self.scene(name), want)
+        self.assertEqual(aw.Agent("/x/agent-n.jsonl").scene(), "starting"); self.assertEqual(self.scene("Edit", file_path="/a/FooTests.cs"), "writing tests")
+    def test_long_commands_are_quick(self):
+        t = time.time()
+        for c in ("grep a | " * 5000, "cat <<A\n" * 5000, "x <<EOF\n" + "git\n" * 50000, "sed " + "a " * 20000, "mvn " + "a " * 5000): self.scene("Bash", command=c)
+        self.assertLess(time.time() - t, 3)
+    def test_only_the_pixel_style(self):
+        a = agent("n"); a.last_tool = ("Bash", {"command": "git status"}); c = aw.Sprites(); c.cell = (10, 20); n = time.time()
+        text = lambda o: strip("\n".join(aw.card(a, 60, n, 0, aw.Options(**o))))
+        self.assertIn("  git", text({"sprites": c})); self.assertIn("  working", text({})); self.assertIn("  working", text({"sprites": c, "clawd": False}))
+
+NEW = ("searching the web", "searching code", "git", "building", "waiting")
+class Life(Reactions):
+    """New scenes, reactions and moods. Pixel style only."""
+    test_verdict = test_reaction_plays_once = test_old_news = test_waves_then_leaves = test_place_in_the_list_while_waving = None
+    test_sleeps = test_text_style_and_no_clawd = None
+    MORE = ("ticking", "dropping in", "hatching", "greeting")
+    def art(self, m, k, look=aw.Look(), tier=None, mood=""): return aw.pixel_art(look, tier, k, m, (1, 2, 3), (4, 5, 6), mood)
+    def test_art(self):
+        frames = lambda m, mood="": [repr(sorted(self.art(m, k, mood=mood).items())) for k in range(aw.LOOP)]
+        everything = {m: frames(m) for m in (*NEW, *self.MORE)}
+        for m in NEW: self.assertGreaterEqual(len(set(everything[m])), 8, m); self.assertTrue(all(len(set(everything[m][k:k + 13])) > 1 for k in range(aw.LOOP - 13)), m)
+        self.assertEqual(len({f[20] for f in everything.values()}), len(everything))
+        for mood in ("tired", *aw.MOMENTS): self.assertNotEqual(frames("working", mood), frames("working"), mood)
+        for f in (self.art("dropping in", 0), self.art("git", 0)): self.assertGreater(len(f), 10)  # never an empty picture
+    def test_fits(self):
+        hats = ("", *aw.HATS, "santa", "witch")
+        cases = [(m, "") for m in (*NEW, *self.MORE)] + [(m, mood) for m in (*TOOLS, *NEW) for mood in ("tired", *aw.MOMENTS)]
+        for n, (m, mood) in enumerate(cases):
+            for i, sp in enumerate(aw.SPECIES):
+                for j, hat in enumerate(hats):
+                    tier = (None, *aw.TIERS)[(i + j) % 4]
+                    for k in range((n + i + j) % 7, aw.LOOP, 7):
+                        for (x, y), c in self.art(m, k, aw.Look(sp, hat=hat, glasses=["", *aw.GLASSES][j % 4]), tier, mood).items():
+                            if not (0 <= x < aw.art_width(m) and aw.ART_TOP <= y < aw.ART_H and len(c) == 4 and all(0 <= v <= 255 for v in c)): self.fail((m, mood, sp, hat, k, x, y, c))
+    def young(self, name, age=1):
+        a = agent(name); a.started = self.now - age; return a
+    def test_arrives(self):
+        names = {self.c.act(self.young(f"a{i}"), self.now)[0] for i in range(20)}; self.assertEqual(names, {"dropping in", "hatching"})
+        a = self.young("n"); what = self.c.act(a, self.now); self.assertEqual(what[1], 0); self.assertEqual(self.c.act(a, self.now + 2), (what[0], 24))
+        self.assertIsNone(self.c.act(a, self.now + 4.1)); self.assertIsNone(self.c.act(self.young("old", 20), self.now))
+    def todos(self, a, *states, ago=0):
+        a.consume({"type": "assistant", "timestamp": datetime.fromtimestamp(self.now - ago, timezone.utc).isoformat(),
+                   "message": {"content": [{"type": "tool_use", "name": "TodoWrite", "input": {"todos": [{"content": "x", "status": s} for s in states]}}]}}); return a
+    def test_ticks(self):
+        a = self.todos(agent("n"), "completed", "pending"); self.assertIsNone(a.ticked)  # nothing to compare with
+        self.todos(a, "completed", "in_progress"); self.assertIsNone(a.ticked)
+        self.todos(a, "completed", "completed"); self.assertAlmostEqual(a.ticked, self.now, places=2); self.assertEqual(self.c.act(a, self.now), ("ticking", 0))
+        self.todos(a); self.assertIsNone(self.c.act(a, self.now + 5))
+    def test_one_after_the_other(self):
+        a = self.result(agent("n", "running tests"), "== 3 passed in 0.1s ==", ago=1); self.assertEqual(self.c.act(a, self.now), ("cheering", 0))
+        self.todos(a, "pending"); self.todos(a, "completed"); self.assertEqual(self.c.act(a, self.now + 1), ("cheering", 12))
+        self.assertEqual(self.c.act(a, self.now + 4.1), ("ticking", 0)); self.assertIsNone(self.c.act(a, self.now + 9))
+        b = self.young("b"); self.c.act(b, self.now); b.done = True; self.assertEqual(self.c.act(b, self.now + 1), ("waving", 0))  # done wins
+    def test_neighbour_waves_back(self):
+        gone, near, far = agent("gone", handback=True), agent("near", age=2), agent("far", age=3); shown = [gone, near, far]
+        act = lambda a, at: (self.c.meet(shown, self.now + at), self.c.act(a, self.now + at))[1]
+        self.assertEqual(act(near, 0), ("greeting", 0)); self.assertEqual(act(near, 1), ("greeting", 12)); self.assertIsNone(act(far, 1)); self.assertIsNone(act(near, 2.1))
+        self.c = aw.Sprites(); self.c.cell = (10, 20); self.result(near, "== 3 passed in 0.1s =="); self.assertEqual(act(near, 0)[0], "cheering"); self.assertIsNone(act(far, 0))
+        self.c.meet([near], self.now); self.assertIsNone(self.c.greeter)
+        self.assertEqual(self.frame([agent("gone2", handback=True), far], 0)[1].count("a=p,"), 2); self.assertEqual(self.c.greeter[0], "far")
+    def drawn(self, a, clock=0, now=None, **look):
+        """The look, art frame, scene and mood that clawd() asks for."""
+        seen = []; self.c.clock = clock; self.c.forget()
+        with mock.patch.object(aw, "pixel_art", lambda *p: seen.append(p) or {}), mock.patch.object(aw, "look", lambda *_: aw.Look(**look)): aw.clawd(a, 60, int(clock), (1, 2, 3), self.opts(**({"accessories": False} if look.get("legs") else {})), None, now or self.now)
+        (his, _, k, mode, _, _, mood), = seen; return his, k, mode, mood
+    def test_moments(self):
+        got = [aw.moment(i, n) for i in ("a", "b", "c") for n in range(4000)]
+        for m in aw.MOMENTS: self.assertAlmostEqual(got.count(m) / len(got), 1 / 72, delta=.004)
+        n = next(n for n in range(999) if aw.moment("n", n)); a = agent("n", "working")
+        self.assertEqual(self.drawn(a, (n * aw.LOOP + 5) / 1.5 + .01)[1:], (5, "working", aw.moment("n", n)))
+    def test_tired(self):
+        with mock.patch.object(aw, "moment", lambda *_: ""):
+            for age, want in ((3500, ""), (3700, "tired")):
+                self.assertEqual(self.drawn(self.young("n", age))[3], want)
+            a = self.young("n", 9999); a.started = None; self.assertEqual(self.drawn(a)[3], "")
+    def test_long_test_runs(self):
+        for phase, age, want in (("running tests", 5, 15), ("running tests", 40, 30), ("checking", 40, 15)):
+            self.assertEqual(self.drawn(agent("n", phase, age=age), 10)[1], want)
+    def test_hats_of_the_season(self):
+        at = lambda *d: datetime(2026, *d, 12).timestamp(); a = agent("n")
+        for day, want in (((10, 23), ""), ((10, 24), "witch"), ((10, 31), "witch"), ((11, 1), ""), ((12, 1), "santa"), ((12, 26), "santa"), ((12, 27), ""), ((12, 31), "party"), ((1, 1), "party"), ((1, 2), "")):
+            self.assertEqual(aw.season_hat(at(*day)), want, day); self.assertEqual(self.drawn(a, now=at(*day), hat="cap")[0].hat, want or "cap"); self.assertEqual(self.drawn(a, now=at(*day))[0].hat, "")
+        self.assertEqual(self.drawn(a, now=at(12, 10), hat="cap", legs=1)[0].hat, "")  # legs: here with accessories off
 
 unittest.main()

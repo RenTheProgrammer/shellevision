@@ -19,8 +19,10 @@ Nothing is ever written.
   agent-watch --no-clawd    no animated Clawd in the running cards (--clawd: show him even if a config file doesn't)
   agent-watch --clawd-size large     the three-row Clawd (default: small, two rows); a hat adds a row
   agent-watch --clawd-style pixel    Clawd as a real picture with a scene for each activity, such as a treadmill
-                                     for running tests. He also cheers or falls when tests pass or fail, waves
-                                     when he is done and sleeps when idle (idle agents: --done). In terminals with kitty's graphics protocol. Elsewhere, in tmux and with --once he stays text (the default)
+                                     for running tests. He also cheers or falls when tests pass or fail, drops in
+                                     or hatches when he starts, ticks a box when a to-do is done, waves when he is
+                                     done (and a neighbour waves back) and sleeps when idle (idle agents: --done).
+                                     He gets tired after an hour, and hats follow the season. In terminals with kitty's graphics protocol. Elsewhere, in tmux and with --once he stays text (the default)
   agent-watch --no-accessories       no hats and glasses (--accessories: show them even if a config file doesn't)
   agent-watch --clawd-color teal     Clawd's colour: RRGGBB (or '#RRGGBB', quoted because of the #), accent (each
                                      card's own colour) or orange (default), coral, pink, purple, blue, teal,
@@ -272,11 +274,13 @@ CHECK_RUN = re.compile(
     r"(?:\S*/)?(?:(?:ruff|mypy|pyright|flake8|eslint|tsc|golangci-lint|rubocop|phpstan)(?=[\s)]|$)"
     r"|cargo" + FLAGS + r"(?:check|clippy)(?=[\s)]|$)|go" + FLAGS + r"vet(?=[\s)]|$))")
 
+def unquoted(command):
+    command = re.sub(r"(\s-\w*c\s+)(['\"])(.*?)\2", r"\1; \3", command, flags=re.S)  # sh -c '...'
+    return re.sub(r"'[^']*'|\"[^\"]*\"", "''", command)
+
 def runs(tool, command):
     """Whether one of the command's parts starts with the tool, so that merely naming it doesn't count."""
-    command = re.sub(r"(\s-\w*c\s+)(['\"])(.*?)\2", r"\1; \3", command, flags=re.S)  # sh -c '...'
-    command = re.sub(r"'[^']*'|\"[^\"]*\"", "''", command)
-    for part in re.split(r"[;&|\n]+", command):
+    for part in re.split(r"[;&|\n]+", unquoted(command)):
         while m := WRAPPER.match(part):
             part = part[m.end():]
         if tool.match(part.strip()):
@@ -300,6 +304,34 @@ def command_phase(command, description, extra_tests):
     if re.search(r"typecheck|lint|build", both) or runs(CHECK_RUN, command):
         return "checking"
     return "working"
+
+def starts(tools):
+    return re.compile(r"(?:(?:do|then|else|if|while|until|!)\s+)*(?:\S*/)?(?:" + tools + r")(?=[\s):]|$)")
+
+ACTIVITIES = {  # what else a command can be, for the scenes of the pixel style; the first match counts
+    "building": starts(
+        r"(?:npm|pnpm|yarn|bun)" + FLAGS + r"(?:(?:run\s+)?build|install|ci|i|add)|(?:dotnet|cargo|go)" + FLAGS + r"(?:build|publish|restore|install)"
+        r"|(?:pip3?|uv|poetry|bundle|composer|brew|apt|apt-get)" + FLAGS + r"(?:pip\s+)?(?:install|add|sync)"
+        r"|docker(?:-compose|\s+compose)?" + FLAGS + r"(?:build|pull)|make(?!\s+\S*(?:test|check|lint))|cmake|ninja|webpack|rollup|esbuild|(?:vite|next)\s+build"
+        r"|gradlew?\s(?:.*\s)?(?:build|assemble)|mvnw?\s(?:.*\s)?(?:package|install|compile)"),
+    "git": starts(r"git|gh"),
+    "waiting": starts(r"sleep|wait|tail\s(?:.*\s)?-(?:\w*[fF]\w*|-follow)"),
+    "searching code": starts(r"[ef]?grep|rg|ag|ack|fd|find"),
+    "reading": starts(r"cat(?!\s*>)|head|tail|sed(?!\s(?:.*\s)?(?:-\w*i|--in-place))|less|bat|ls|tree|wc|jq"),
+}
+ACTIVITY_TOOLS = {"WebFetch": "searching the web", "WebSearch": "searching the web", "Grep": "searching code", "Glob": "searching code",
+                  "Agent": "waiting", "TaskOutput": "waiting", "Monitor": "waiting"}
+
+@lru_cache(maxsize=1024)
+def command_activity(command, phase):
+    """A finer answer than the phase "working" or "checking"."""
+    # the text of a heredoc is no command, and of a pipeline only the start says what it is for
+    command = re.sub(r"(?<!<)<<-?\s*(['\"]?)(\w+)\1([^\n]*)\n.*?(?:^\s*\2\s*$|\Z)", r"\3\n", command, flags=re.S | re.M)
+    command = re.sub(r"(?<!\|)\|(?!\|)[^;&|\n]*", " ", unquoted(command))
+    for activity, tools in ACTIVITIES.items():
+        if (phase == "working" or activity == "building") and runs(tools, command):
+            return activity
+    return phase
 
 # ---------- test summaries: each parser returns (failed, passed, skipped) or None ----------
 def counts(text):
@@ -359,6 +391,7 @@ class Agent:
         self.cwd = None
         self.tests = []  # recent test-run summaries
         self.verdict = None  # when the last test run ended, and whether it passed
+        self.ticked = None  # when he last completed a to-do
         self.files_touched = set()
 
     def load_meta(self):
@@ -419,7 +452,9 @@ class Agent:
                         name, inp = b.get("name", ""), b.get("input") or {}
                         self.last_tool = (name, inp)
                         if name == "TodoWrite" and isinstance(inp.get("todos"), list):
-                            self.todos = inp["todos"]
+                            before, self.todos = self.progress(), inp["todos"]
+                            if before and self.todos and self.progress()[1] > before[1]:
+                                self.ticked = self.last_ts
                         if name in ("Edit", "Write", "MultiEdit") and inp.get("file_path"):
                             self.files_touched.add(inp["file_path"])
                         if name == "SubagentHandback":
@@ -501,6 +536,14 @@ class Agent:
             return "writing tests" if re.search(r"(Tests?/|\.test\.|Tests\.cs)", fp) else "writing code"
         if name in ("Read", "Grep", "Glob"): return "reading"
         return "working"
+
+    def scene(self, extra_tests=()):
+        """The phase, told apart further: what the pixel style shows."""
+        phase = self.phase(extra_tests)
+        name, inp = self.last_tool or ("", {})
+        if name == "Bash" and phase in ("working", "checking"):
+            return command_activity(inp.get("command") or "", phase)
+        return ACTIVITY_TOOLS.get(name, phase)
 
     def status(self, now):
         if self.done:
@@ -706,12 +749,35 @@ LOOP = 48              # art frames before everything repeats, so the terminal g
 MAX_IMAGES = 1500      # then they are all deleted and sent again when needed
 EYE, WHITE, GOLD = (38, 30, 30), (255, 255, 255), (244, 196, 72)
 
+TIRED_AFTER = 3600     # seconds of work
+FAST_AFTER = 30        # seconds of one test run, then the treadmill runs twice as fast
+MOMENTS = ("hop", "sneeze", "glance")
+MOMENT_EVERY = 24      # loops, on average: about 90 seconds
+RED_CLOTH, WITCH = (206, 44, 48), (84, 62, 124)
+
+def season_hat(now):
+    """What those with a hat wear instead at this time of the year, or ""."""
+    day = time.localtime(now)[1:3]
+    if (10, 24) <= day <= (10, 31): return "witch"
+    if (12, 1) <= day <= (12, 26): return "santa"
+    return "party" if day in ((12, 31), (1, 1)) else ""
+
+def moment(agent_id, loop):
+    """Now and then something small happens to him, for one loop."""
+    n = digest("moment", agent_id, str(loop))
+    return MOMENTS[n // MOMENT_EVERY % len(MOMENTS)] if n % MOMENT_EVERY == 0 else ""
+
 def motion(phase, k, y):
     """How he moves as a whole: a function from a place on him to a place in the drawing, for him and for his hat."""
     stay = lambda x, yy: (x, yy)
     if phase == "waving" and k >= 24:  # turns round and leaves
         gone = lambda x, yy: (25 - x - (k - 24) * 24 // 22, yy)
         return gone, gone
+    if phase == "dropping in":
+        up = round(20 * (1 - (k / 10) ** 2)) if k < 10 else (0, 2, 3, 3, 2, 0)[k - 10] if k < 16 else 0
+        return (lambda x, yy: (x, yy - up),) * 2
+    if phase == "hatching" and k < 26:  # still in the egg
+        return (lambda x, yy: (x, -99),) * 2
     if phase == "falling":
         if k < 6:  # loses his balance
             lean = lambda x, yy: (x - k // 2 - (20 - yy) * k // 24, yy)
@@ -770,6 +836,112 @@ def scenery(phase, k, y):
             down = k * 0.6 + n * 7 % 22 - 20
             if 0 <= down < 22:
                 things[(n * 11 + round(1.4 * math.sin(k / 4 + n))) % 36, int(down)] = tuple(CLAWD_COLOURS.values())[n % 9]
+    elif phase == "ticking":  # a big box, and he ticks it
+        rect(25, 6, 11, 11, (150, 154, 168))
+        rect(26, 7, 9, 9, (244, 240, 228))
+        stroke = [(27, 11), (28, 12), (29, 13), (30, 12), (31, 11), (32, 10), (33, 9), (34, 8), (35, 7)]
+        drawn = max(0, min(len(stroke), (k - 4) // 2))
+        for x, top in stroke[:drawn]:
+            rect(x, top, 1, 2, (36, 150, 92))
+        if drawn < len(stroke):
+            hand = min(16, stroke[drawn][1] + 2)
+            rect(24, hand, 2, 1, AMBER)
+        elif k % 8 < 5:  # it shines
+            for x, top in ((24, 4), (30, 3), (35, 4), (24, 18), (35, 18)):
+                things[x, top - k % 8 // 2] = GOLD
+    elif phase == "dropping in":  # dust where he lands
+        if 10 <= k < 20:
+            puff = (k - 10) // 2
+            for x, up in ((3 - puff // 2, 0), (1, puff // 2), (21 + puff, 0), (23 + puff // 2, puff // 2)):
+                rect(max(0, x), 20 - up, 2, 2, (120, 118, 112))
+    elif phase == "hatching":  # an egg
+        shell, crack = (244, 236, 214), (120, 104, 84)
+        shake = (0, 1, 0, -1)[k % 4] if 4 <= k < 26 and k % 12 > 5 else 0
+        rim = lambda x: 12 + (0, 1, 2, 1)[x % 4]  # the zigzag where it breaks
+        for x in range(3, 23):
+            for yy in range(0, 22):
+                across = (x - 12.5) / (9.6 if yy > 11 else 8.6)
+                if across ** 2 + ((yy - 12) / (10.5 if yy > 11 else 12)) ** 2 > 1:
+                    continue
+                colour = lerp(shell, (176, 160, 130), max(0, across) * 0.7)
+                if (x * 7 + yy * 5) % 23 == 0:
+                    colour = (150, 190, 170)
+                if k < 26:
+                    broken = yy == rim(x) and x - 3 < (k - 6) * 1.1
+                    things[x + shake, yy] = crack if broken else colour
+                elif yy >= rim(x):  # the lower half sinks away
+                    things[x, yy + max(0, k - 36)] = colour
+                elif k < 38:  # the upper half flies off
+                    things[x + (k - 26) * 2, yy - (k - 26) * 2 + (k - 26) ** 2 // 8] = colour
+    elif phase == "searching the web":  # a globe
+        land = ("..##......##....", "..###....#####..", ".#####..#######.", "..####..######..", "...##...####.##.", "...##....###..#.",
+                "....##...###....", "....###..##...#.", "....##...##..##.", "....#.........#.", "...###....####..")
+        for i in range(-5, 6):
+            for j in range(-5, 6):
+                if i * i + j * j <= 29:
+                    ground = land[j + 5][(i - k // 3) % 16] == "#"
+                    things[30 + i, 9 + j] = lerp((86, 186, 108) if ground else (66, 134, 224), (0, 0, 0), max(0, i + j) / 24)
+        things[28, 6] = things[27, 7] = (190, 220, 250)
+        rect(30, 15, 1, 5, (150, 104, 66))
+        rect(28, 19, 5, 1, (150, 104, 66))
+        rect(26, 20, 9, 2, (112, 76, 48))
+        hand = 8 + (0, 1, 2, 3, 2, 1)[k // 2 % 6]  # he gives it a push
+    elif phase == "searching code":  # a filing cabinet
+        turn, since = divmod(k, 12)
+        rect(27, 3, 9, 19, (70, 80, 100))
+        for n in range(3):
+            pulled = (0, 1, 2, 3, 3, 3, 3, 3, 3, 2, 1, 0)[since] if n == (0, 1, 2, 1)[turn] else 0
+            top = 4 + 6 * n
+            if pulled:
+                for i in range(pulled + 1):  # the files in it
+                    rect(27 - pulled + i, top - 1 - (i + since // 2) % 2, 1, 3, ((250, 246, 236), AMBER, (108, 176, 255), (244, 143, 177))[(i + n) % 4])
+                hand = min(16, top + 1)
+            rect(28 - pulled, top + 1 if pulled else top, 7 + pulled, 4 if pulled else 5, (150, 162, 186) if pulled else (118, 130, 154))
+            rect(30 - pulled, top + 2, 3, 1, (44, 50, 64))
+    elif phase == "git":  # a branch leaves and comes back
+        tip = max(1, 16 - k * 16 // 38)
+        line = [((28, yy), (108, 176, 255)) for yy in range(1, 22)]
+        line += [((28 + i, 17 - i), (244, 143, 177)) for i in range(1, 6)] + [((33, yy), (244, 143, 177)) for yy in range(8, 12)]
+        line += [((33 - i, 8 - i), (244, 143, 177)) for i in range(1, 5)]
+        for spot, colour in line:
+            if spot[1] >= tip:
+                things[spot] = colour
+        for x, middle, colour in ((28, 18, (108, 176, 255)), (28, 11, (108, 176, 255)), (33, 10, (244, 143, 177)), (28, 3, GREEN)):
+            if middle >= tip:  # a new commit is large for a moment
+                size = 2 if middle - tip < 2 and k < 38 else 1
+                rect(x - size, middle - size, 2 * size + 1, 2 * size + 1, colour)
+                things[x, middle] = WHITE
+        if tip == 1 and k % 6 < 3:
+            things[28, 3] = GREEN
+        hand = max(y + 2, min(16, tip))
+    elif phase == "building":  # a brick wall
+        bricks = [(x, 20 - 3 * row, w) for row in range(5) for x, w in (((25, 3), (29, 3), (33, 3)) if row % 2 == 0 else ((25, 1), (27, 3), (31, 5)))]
+        laid = k // 3
+        for n, (x, top, w) in enumerate(bricks[:laid + 1]):
+            fall = 2 - k % 3 if n == laid else 0
+            if not fall:
+                rect(x, top - 1, min(w + 1, 36 - x), 3, (176, 170, 160))
+            rect(x, top - fall, w, 2, ((196, 92, 66), (178, 78, 56), (208, 108, 78))[n * 5 % 3])
+        hand = min(16, bricks[min(laid, 14)][1] - 1 - k % 3 // 2)
+    elif phase == "waiting":  # an hourglass, turned over when it is empty
+        glass, left = {}, max(0, 1 - k / 40)
+        for j in range(-6, 7):
+            wide = 4 if abs(j) > 4 else max(0, abs(j) - 1)
+            for i in range(-wide, wide + 1):
+                if abs(j) == 6:
+                    colour = (150, 104, 66)
+                elif j < 0:
+                    colour = GOLD if j >= -5 * left and left else (206, 226, 238)
+                else:
+                    colour = GOLD if j > 5 - 5 * (1 - left) or (i == 0 and 0 < k < 40 and (j + k) % 3) else (206, 226, 238)
+                glass[i, j] = colour
+        for (i, j), colour in glass.items():
+            if 42 <= k < 46:
+                i, j = -j, i
+            elif k >= 46:
+                j = -j
+            things[29 + i, 15 + j] = colour
+        hand = 14 if k >= 40 else None
     elif phase == "sleeping":  # z's float up
         for n in range(2):
             age = (k / LOOP + n / 2) % 1
@@ -846,12 +1018,14 @@ def scenery(phase, k, y):
     return things, hand
 
 @lru_cache(maxsize=256)
-def pixel_art(his, tier, k, mode, body, accent):
-    """One art frame, facing right: {(x, y): (r, g, b, alpha)}. mode: the agent's phase."""
+def pixel_art(his, tier, k, mode, body, accent, mood=""):
+    """One art frame, facing right: {(x, y): (r, g, b, alpha)}. mode: what the agent does.
+    mood: "tired", one of MOMENTS or ""."""
     grid, ghost, runs = {}, tier == "ghost", mode in ("running tests", "falling")
     walk = step = k % 4 if runs else k // 3 % 4 if mode in WALKS or (mode == "waving" and k >= 24) else 0
-    happy, asleep = mode in ("cheering", "waving"), mode == "sleeping"
-    waits = mode == "checking"  # he breathes and taps a foot
+    happy = mode in ("cheering", "waving", "greeting") or (mode in ("ticking", "hatching", "dropping in") and k >= 24)
+    asleep = mode == "sleeping"
+    waits = mode in ("checking", "waiting", "git", "searching code", "searching the web", "building")  # he breathes and taps a foot
     lift = 1 if walk % 2 or ((ghost or waits) and k % 24 < 12) else 0  # he bobs as he walks; a ghost floats
 
     def rect(x, y, w, h, colour, shade=0.0):
@@ -867,6 +1041,9 @@ def pixel_art(his, tier, k, mode, body, accent):
 
     if mode == "cheering":  # he jumps
         lift = (0, 1, 3, 4, 4, 3, 1, 0)[k % 12] if k % 12 < 8 else 0
+    hops = mood == "hop" and k < 16 or mode == "ticking" and 24 <= k < 40
+    if hops:
+        lift = (0, 1, 3, 3, 3, 2, 1, 0)[k % 8]
     floor = 17 if runs else 22 if asleep else 19  # where his legs begin
     if asleep:  # lying down, breathing slowly
         lift = int(k < 24)
@@ -883,7 +1060,7 @@ def pixel_art(his, tier, k, mode, body, accent):
                 up = 1
             if runs:  # long strides
                 x, up = x + (2, 0, -2, 0)[(k + 2 * n) % 4], int((k + 2 * n) % 4 == 3)
-            rect(x + up, floor - lift, 2, 3 - up + (0 if mode == "cheering" else lift), "body", -0.28 if n % 2 else -0.14)
+            rect(x + up, floor - lift, 2, 3 - up + (0 if mode == "cheering" or hops else lift), "body", -0.28 if n % 2 else -0.14)
     if his.species == "bot":
         rect(12, y - 2, 2, 2, "body", -0.3)  # an antenna
         rect(12, y - 3, 2, 1, "body", 0.5)
@@ -898,7 +1075,7 @@ def pixel_art(his, tier, k, mode, body, accent):
     things, hand = scenery(mode, k, y)
     if mode == "cheering":
         pass
-    elif mode == "waving" and k < 24:
+    elif mode == "greeting" or (mode == "waving" and k < 24):
         rect(21, y + 2, 2, 3, "body", -0.14)
         rect(22 + k // 3 % 2 * 2, y - 2, 2, 4, "body", -0.05)
         rect(22, y + 1, 3, 2, "body", -0.1)
@@ -924,13 +1101,15 @@ def pixel_art(his, tier, k, mode, body, accent):
         both(3, y, 3, 1, -0.2)
         both(3, y + 1, 2, 4, -0.35)
     # face, a little towards where he walks
-    closed = asleep or 42 <= k < 45
-    for x in (9, 16):
+    yawns, sneezes = mood == "tired" and 24 <= k < 36, mood == "sneeze" and 4 <= k < 18
+    closed = asleep or 42 <= k < 45 or yawns or sneezes
+    aside = int(mood == "glance" and 4 <= k < 42)  # he looks at you, and winks
+    for x in (9 - aside, 16 - aside):
         if happy:  # ^ ^
             rect(x, y + 4, 2, 1, EYE)
             rect(x - 1, y + 5, 1, 1, EYE)
             rect(x + 2, y + 5, 1, 1, EYE)
-        elif closed:
+        elif closed or (aside and x > 12 and 18 <= k < 26):
             rect(x, y + 5, 2, 1, EYE)
         elif his.eyes == 2:  # small
             rect(x, y + 4, 2, 2, EYE)
@@ -939,6 +1118,9 @@ def pixel_art(his, tier, k, mode, body, accent):
             if his.eyes == 1:  # half asleep
                 rect(x - 1, y + 3, 4, 1, "body", -0.35)
             rect(x + (his.eyes != 3), y + (4 if his.eyes == 1 else 3), 1, 2 if his.eyes == 3 else 1, WHITE)
+            if mood == "tired":  # heavy lids
+                rect(x, y + 3, 2, 2, "body", -0.2)
+                rect(x - 1, y + 4, 4, 1, "body", -0.35)
     if his.glasses:
         rim = (30, 32, 44) if his.glasses == "shades" else (250, 246, 236)
         for x in (7, 14):
@@ -960,6 +1142,18 @@ def pixel_art(his, tier, k, mode, body, accent):
                         grid[corner] = ("body", 0.0)
         rect(13, y + 4, 1, 1, rim)
         rect(5, y + 4, 2, 1, rim)
+    if yawns:
+        rect(12, y + 7, 3, 2, EYE)
+    elif aside and k >= 10:  # a smile
+        rect(12, y + 8, 2, 1, EYE)
+        rect(11, y + 7, 1, 1, EYE)
+        rect(14, y + 7, 1, 1, EYE)
+    if mood == "tired" and k % 24 < 14:  # a drop runs down
+        for i, j in ((0, 0), (0, 1), (-1, 1)):
+            things[4 + i, y + k % 24 // 2 + j] = (140, 205, 250)
+    if mood == "sneeze" and 12 <= k < 20:
+        for n in range(5):
+            things[21 + min(4, (k - 12) * (n % 3 + 1) // 2), y + 5 + (n - 2) * (k - 10) // 4] = (214, 234, 246)
     # hat: its lowest row rests on the head
     him, grid = grid, {}
     if his.hat == "top hat":
@@ -992,6 +1186,22 @@ def pixel_art(his, tier, k, mode, body, accent):
         rect(8, y - 1, 10, 1, (196, 138, 30))
         for x in (9, 12, 15):
             rect(x, y - 2, 2, 1, "hat")
+
+    elif his.hat == "santa":
+        for j, (x, w) in enumerate(((13, 6), (11, 8), (10, 8), (9, 9), (8, 10))):
+            rect(x, y - 7 + j, w, 1, RED_CLOTH)
+            rect(x + w - 2, y - 7 + j, 2, 1, (166, 30, 38))
+        rect(19, y - 7, 1, 2, RED_CLOTH)
+        rect(19, y - 5, 3, 3, WHITE)
+        rect(6, y - 2, 14, 2, WHITE)
+        rect(6, y - 1, 14, 1, (222, 226, 234))
+    elif his.hat == "witch":
+        for j, (x, w) in enumerate(((14, 4), (12, 4), (11, 5), (10, 6), (9, 8))):
+            rect(x, y - 7 + j, w, 1, WITCH)
+            rect(x, y - 7 + j, 1, 1, (120, 94, 166))
+        rect(9, y - 2, 8, 1, (240, 132, 40))
+        rect(12, y - 2, 2, 1, GOLD)
+        rect(4, y - 1, 18, 1, WITCH)
 
     move, move_hat = motion(mode, k, y)
     grid = {**{move(*spot): c for spot, c in him.items()}, **{move_hat(*spot): c for spot, c in grid.items()}}
@@ -1051,26 +1261,47 @@ class Sprites:
         self.live = set()  # (image, placement) on the screen now
         self.agents = {}   # agent id -> its placement number
         self.acts = {}     # agent id -> the last thing he reacted to, and when that began
+        self.greeter = None  # (agent id, art frame) of who waves back at one who leaves
         self.pending = []
 
     def act(self, a, now):
         """What he does instead of his work: (scene, art frame), with None for a scene that goes on; or None.
-        A reaction starts when it is first seen here and plays once. Old news gets none."""
+        A reaction starts when it is first seen here and plays once, to its end unless he is done. Old news gets none."""
         status = a.status(now)
         if status == "idle":
             return "sleeping", None
         if status == "done":
-            what, happened = ("waving", 0), a.last_ts or 0
-        elif a.verdict:
-            happened, passed = a.verdict
-            what = "cheering" if passed else "falling", happened
+            events = [("waving", a.last_ts or 0)]
         else:
-            self.acts.pop(a.id, None)
-            return None
-        if self.acts.get(a.id, (None, 0))[0] != what:
-            self.acts[a.id] = what, now if now - happened < 15 else 0
-        k = int((now - self.acts[a.id][1]) * 12)
-        return (what[0], k) if k < LOOP else None
+            events = [(("dropping in", "hatching")[digest("arrival", a.id) % 2], a.started)] if a.started else []
+            if a.ticked:
+                events.append(("ticking", a.ticked))
+            if a.verdict:
+                events.append(("cheering" if a.verdict[1] else "falling", a.verdict[0]))
+        newest = max(events, key=lambda e: e[1], default=None)
+        what, begun = self.acts.get(a.id, (None, 0))
+        if newest and newest != what and (status == "done" or now - begun >= LOOP / 12):
+            what, begun = self.acts[a.id] = newest, now if now - newest[1] < 15 else 0
+        k = int((now - begun) * 12)
+        if what and k < LOOP:
+            return what[0], k
+        if self.greeter and self.greeter[0] == a.id and status == "running":
+            return "greeting", self.greeter[1]
+        return None
+
+    def meet(self, shown, now):
+        """While someone waves goodbye, the nearest running agent below him waves back."""
+        self.greeter = None
+        for i, a in enumerate(shown):
+            scene, k = self.act(a, now) or ("", 0)
+            if scene == "waving" and k < 24:
+                below = next((b for b in shown[i + 1:] if b.status(now) == "running"), None)
+                self.greeter = below and (below.id, k)
+
+    def mood(self, a, now, pace):
+        """What shows besides his work, and the art frame."""
+        loop, k = divmod(int(self.clock * 1.5 * pace), LOOP)
+        return moment(a.id, loop) or ("tired" if a.started and now - a.started > TIRED_AFTER else ""), k
 
     def measure(self, fd=1):
         """Look at the window. After a change of size everything is drawn again."""
@@ -1088,11 +1319,11 @@ class Sprites:
         """How many columns he takes, with what he works at."""
         return math.ceil(art_width(phase) * self.scale(size) / self.cell[0])
 
-    def place(self, agent_id, his, tier, mode, right, between, rows, size, body, accent, k=None):
+    def place(self, agent_id, his, tier, mode, right, between, rows, size, body, accent, k=None, mood=""):
         """The mark for one Clawd who stands on the last of his rows; between: how far he is into the next column."""
         scale, k = self.scale(size), int(self.clock * 1.5) % LOOP if k is None else k
         top = max(ART_TOP, ART_H - (rows + 1) * self.cell[1] // scale)  # at most into the blank line above him
-        what = (replace(his, extra=0), tier, k, mode, body, accent)
+        what = (replace(his, extra=0), tier, k, mode, body, accent, mood)
         key = (what, scale, right, top)
         if key not in self.known:
             number = self.known[key] = len(self.known) + 1
@@ -1130,18 +1361,30 @@ class Sprites:
         self.live.clear()
 
 def pixel_act(a, now, opts):
-    return opts.sprites.act(a, now) if opts.clawd and opts.sprites and opts.sprites.cell else None
+    return opts.sprites.act(a, now) if draws_pixels(opts) else None
 
-def clawd(a, width, tick, accent, opts, act=None):
+def draws_pixels(opts):
+    return bool(opts.clawd and opts.sprites and opts.sprites.cell)
+
+def clawd(a, width, tick, accent, opts, act=None, now=None):
     """Clawd, the Claude Code mascot, acting out the agent's phase: two lines, or three when large, and one more
     with a hat. act: what an image shows instead of the phase, from Sprites.act()."""
     step, phase, tier = tick // 3, a.phase(opts.extra_tests), agent_tier(a, opts)
-    phase, k = act or (phase, None)
+    sprites, mood, k = opts.sprites if opts.sprites and opts.sprites.cell else None, "", None
+    if sprites:
+        now = now or time.time()
+        phase = a.scene(opts.extra_tests)
+        fast = phase == "running tests" and a.last_ts and now - a.last_ts > FAST_AFTER
+        if act:
+            phase, k = act
+        else:
+            mood, k = sprites.mood(a, now, 2 if fast else 1)
     his = look(a.kind, a.id)
     if not opts.accessories:
         his = replace(his, hat="", glasses="")
+    elif sprites and his.hat:
+        his = replace(his, hat=season_hat(now) or his.hat)
     head, blink, middle, legs = sprite(his, opts.clawd_size)
-    sprites = opts.sprites if opts.sprites and opts.sprites.cell else None
     if sprites:  # text only leaves room for the image
         head = " " * sprites.room(opts.clawd_size, phase)
     walking = phase in ("reading", "starting", "working")
@@ -1194,7 +1437,7 @@ def clawd(a, width, tick, accent, opts, act=None):
         drawn.insert(0, paint(hat, tier, 0, top, tick) if tier else fg(*accent) + hat)
     if sprites:
         drawn[0] = sprites.place(a.id, his, tier, phase, right, between, len(parts), opts.clawd_size,
-                                 opts.clawd_color or accent, accent, k) + drawn[0]
+                                 opts.clawd_color or accent, accent, k, mood) + drawn[0]
     elif tier == "cosmic":  # only empty places twinkle, so nothing moves
         for i, part in enumerate(parts):
             row = top + i
@@ -1242,7 +1485,7 @@ def card(a, width, now, tick, opts):
     lines.append("")
     act = pixel_act(a, now, opts)
     if act or (st == "running" and opts.clawd):
-        lines.extend(clawd(a, inner, tick, accent, opts, act))
+        lines.extend(clawd(a, inner, tick, accent, opts, act, now))
     # progress
     p = a.progress()
     bw = inner - 12
@@ -1252,7 +1495,7 @@ def card(a, width, now, tick, opts):
         frac, d, n = p
         lines.append(bar(bw, frac, grad, tick) + fg(*INK) + f"  {int(round(frac * 100)):3d}%" + fg(*MUTED) + f" {d}/{n}" + RESET)
     else:
-        phase = a.phase(opts.extra_tests)
+        phase = (a.scene if draws_pixels(opts) else a.phase)(opts.extra_tests)
         lines.append(shimmer(min(bw, inner - 2 - len(phase)), grad, tick) + fg(*MUTED) + "  " + phase + RESET)
     # current work
     cur = a.current()
@@ -1331,6 +1574,8 @@ def frame(agents, width, height, tick, big, opts, project=None, note=None):
     waving = [a for a in agents if a.status(now) == "done" and pixel_act(a, now, opts)]
     visible = [a for a in agents if opts.show_all or a.status(now) == "running" or a in waving]
     shown = sorted(visible, key=lambda a: (0 if a in waving else order[a.status(now)], -(a.last_ts or 0)))
+    if draws_pixels(opts):
+        opts.sprites.meet(shown, now)
     out = header(width, agents, now, big, opts, project)
     cw = max(40, width - 2)
     if not shown:
