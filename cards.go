@@ -291,7 +291,11 @@ func header(width int, agents []*Agent, now float64, big bool, opts *Options, pr
 	if big { // kitty text sizing protocol (OSC 66): double-size text spanning two rows
 		lines = []string{" \x1b]66;s=2;" + title + "\x07" + fg(muted) + "   " + stats + reset, ""}
 	}
-	return append(lines, " "+fg(faint)+longest(width-1, clock+"  ·  "+keys, keys, clock)+reset, "")
+	bottom := longest(width-1, clock+"  ·  "+keys, keys, clock)
+	if note := opts.newer + " is out"; opts.newer != "" && length(bottom)+5+length(note) < width {
+		bottom += "  ·  " + fg(amber) + note
+	}
+	return append(lines, " "+fg(faint)+bottom+reset, "")
 }
 
 // layout puts the cards side by side where the pane is wide, and as long as fits: the first level at which all are visible.

@@ -23,6 +23,10 @@ const (
 	hysteresis           = 10     // extra columns needed before moving back to the right
 )
 
+// kittyTitle tells whether a double-size title works: this terminal itself has to be kitty. KITTY_WINDOW_ID doesn't show
+// that, because another terminal started from kitty inherits it.
+func kittyTitle() bool { return os.Getenv("TERM") == "xterm-kitty" }
+
 func isKitty() bool {
 	_, inside := os.LookupEnv("KITTY_WINDOW_ID")
 	return inside || os.Getenv("TERM") == "xterm-kitty"
@@ -144,6 +148,9 @@ const closed, unasked, noSession = "\x00closed", "\x00unasked", ""
 // sessionIn is the folder and process id of the Claude session in that kitty window. The folder is noSession when none
 // runs there, closed when kitty doesn't know the window (any more).
 var sessionIn = func(id string) (string, int) {
+	if isPane(id) {
+		return paneSession(id)
+	}
 	_, win := kittyWindow(id)
 	if win == nil {
 		return closed, 0
@@ -196,6 +203,7 @@ func (f *Follower) note() string {
 // Placer moves our own pane between the right and the bottom of its tab as the window is resized.
 type Placer struct {
 	placement, window string
+	beside            string // in tmux, the pane it was opened from
 	off               bool
 	w, h              int
 	due               float64 // when to look at the current size; 0 once it has been handled
@@ -235,6 +243,9 @@ func (p *Placer) target(w int) string {
 
 // move is false when our tab isn't focused: try again later.
 func (p *Placer) move(to string) (moved bool, err error) {
+	if isPane(p.window) {
+		return p.moveInTmux(to)
+	}
 	tab, _ := kittyWindow(p.window)
 	if tab == nil {
 		return false, errors.New("kitty window not found")
@@ -295,7 +306,7 @@ func unreachable(why string) error {
 	if _, err := exec.LookPath("agent-watch"); err == nil {
 		me = "agent-watch"
 	}
-	text := fmt.Sprintf("agent-watch: can't open a split: %s.\nRun %s in a pane of your terminal instead, for example in tmux:\n    tmux split-window -h %s", why, me, me)
+	text := fmt.Sprintf("agent-watch: can't open a split: %s.\nRun %s in a pane of your terminal instead, or start tmux, where --split works too.", why, me)
 	if isKitty() {
 		text += "\nTo let --split reach kitty, add this line to ~/.config/kitty/kitty.conf and restart kitty:\n    listen_on unix:@kitty"
 	}
@@ -305,9 +316,12 @@ func unreachable(why string) error {
 // split opens a pane that runs this program with the same arguments. envColour: a colour set by the environment, passed
 // on as a flag because kitty launches the pane without this shell's environment.
 func split(args []string, envColour string) error {
+	if inTmux() {
+		return tmuxSplit(args, envColour)
+	}
 	socket := kittySocket()
 	if socket == "" && !isKitty() {
-		return unreachable("this isn't kitty")
+		return unreachable("this is neither kitty nor tmux")
 	}
 	if socket == "" && !isTerminal(0) { // with a terminal, kitty can also answer through that
 		return unreachable("kitty has no remote-control socket")
@@ -351,26 +365,34 @@ func split(args []string, envColour string) error {
 	if xdg := os.Getenv("XDG_CONFIG_HOME"); xdg != "" {
 		launch = append(launch, "--env=XDG_CONFIG_HOME="+xdg)
 	}
-	launch = append(launch, self())
-	if me != "" {
-		launch = append(launch, "--follow="+me)
+	if _, err := kittyRC(append(launch, paneCommand(args, me, placement, envColour)...)...); err != nil {
+		return problem(err, fmt.Sprintf("agent-watch: kitty refused the split: %v", err))
 	}
-	launch = append(launch, "--auto-place="+placement)
+	fmt.Println(opened(placement))
+	return nil
+}
+
+func opened(placement string) string {
+	if placement == "right" {
+		return "agent-watch opened in a split on the right."
+	}
+	return "agent-watch opened in a split at the bottom."
+}
+
+// paneCommand is what runs in the new pane. me: the window it is opened from.
+func paneCommand(args []string, me, placement, envColour string) []string {
+	run := []string{self()}
+	if me != "" {
+		run = append(run, "--follow="+me)
+	}
+	run = append(run, "--auto-place="+placement)
 	for _, a := range args {
 		if a != "--split" {
-			launch = append(launch, a)
+			run = append(run, a)
 		}
 	}
 	if envColour != "" {
-		launch = append(launch, "--clawd-color="+envColour)
+		run = append(run, "--clawd-color="+envColour)
 	}
-	if _, err := kittyRC(launch...); err != nil {
-		return problem(err, fmt.Sprintf("agent-watch: kitty refused the split: %v", err))
-	}
-	where := "at the bottom."
-	if placement == "right" {
-		where = "on the right."
-	}
-	fmt.Println("agent-watch opened in a split " + where)
-	return nil
+	return run
 }

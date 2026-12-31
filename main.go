@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -22,7 +23,9 @@ var help string
 // arguments are the command line. A nil or empty one was not given.
 type arguments struct {
 	all, done, once, split, noBig bool
+	version, checkUpdate          bool
 	main, clawd, accessories      *bool
+	updateCheck                   *bool
 	hours                         *float64
 	size, style, rare, autoPlace  string
 	colour                        *string
@@ -33,8 +36,9 @@ type arguments struct {
 
 func parseArguments(args []string) (arguments, error) {
 	a := arguments{interval: 0.12}
-	switches := map[string]*bool{"all": &a.all, "done": &a.done, "once": &a.once, "split": &a.split, "no-big": &a.noBig, "help": &a.help}
-	choices := map[string]**bool{"main": &a.main, "clawd": &a.clawd, "accessories": &a.accessories}
+	switches := map[string]*bool{"all": &a.all, "done": &a.done, "once": &a.once, "split": &a.split, "no-big": &a.noBig, "help": &a.help,
+		"version": &a.version, "check-update": &a.checkUpdate}
+	choices := map[string]**bool{"main": &a.main, "clawd": &a.clawd, "accessories": &a.accessories, "update-check": &a.updateCheck}
 	word := func(to *string, allowed ...string) func(string) bool {
 		return func(v string) bool { *to = v; return len(allowed) == 0 || slices.Contains(allowed, v) }
 	}
@@ -83,7 +87,7 @@ func (a arguments) options(path string, showAll bool, envColour string) (Options
 	for _, set := range []struct {
 		to   *bool
 		from *bool
-	}{{&o.main, a.main}, {&o.clawd, a.clawd}, {&o.accessories, a.accessories}} {
+	}{{&o.main, a.main}, {&o.clawd, a.clawd}, {&o.accessories, a.accessories}, {&o.updateCheck, a.updateCheck}} {
 		if set.from != nil {
 			*set.to = *set.from
 		}
@@ -155,7 +159,7 @@ func (d *dashboard) read() {
 
 func (d *dashboard) view() view {
 	v := view{agents: byPath(d.agents), sessions: byPath(d.sessions), project: d.project, opts: &d.opts}
-	v.big = !d.args.once && !d.args.noBig && isKitty()
+	v.big = !d.args.once && !d.args.noBig && kittyTitle()
 	if d.follower != nil {
 		v.note = d.follower.note()
 	}
@@ -182,8 +186,20 @@ func (d *dashboard) watch() error {
 		_, _ = out.WriteString("\x1b[?25h\x1b[?1049l")
 	}()
 	var placer *Placer
-	if me := os.Getenv("KITTY_WINDOW_ID"); me != "" && d.args.autoPlace != "" {
-		placer = &Placer{placement: d.args.autoPlace, window: me}
+	if d.args.autoPlace != "" {
+		if me := os.Getenv("KITTY_WINDOW_ID"); isPane(d.args.follow) && inTmux() {
+			placer = &Placer{placement: d.args.autoPlace, window: os.Getenv("TMUX_PANE"), beside: d.args.follow}
+		} else if me != "" {
+			placer = &Placer{placement: d.args.autoPlace, window: me}
+		}
+	}
+	var newer atomic.Value // the name of a newer release
+	if d.opts.updateCheck {
+		go func() {
+			for ; ; time.Sleep(24 * time.Hour) {
+				newer.Store(updateNote())
+			}
+		}()
 	}
 	interval := time.Duration(d.args.interval * float64(time.Second))
 	lastScan, lastRead := 0.0, 0.0
@@ -224,6 +240,7 @@ func (d *dashboard) watch() error {
 			images.measure(windowSize(1))
 			images.clock = float64(tick)
 		}
+		d.opts.newer, _ = newer.Load().(string)
 		v := d.view()
 		lines, graphics := v.frame(w, h, tick), ""
 		if images != nil {
@@ -280,6 +297,17 @@ func run(args []string) error {
 	if a.help {
 		fmt.Print(help)
 		return nil
+	}
+	if a.version {
+		fmt.Println("agent-watch " + version)
+		return nil
+	}
+	if a.checkUpdate {
+		text, err := checkUpdate()
+		if err == nil {
+			fmt.Println(text)
+		}
+		return err
 	}
 	envColour := ""
 	if a.colour == nil {

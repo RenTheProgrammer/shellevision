@@ -36,6 +36,8 @@ type Options struct {
 	clawdColor  *RGB // nil: each card's accent colour
 	accessories bool // hats and glasses
 	rareRate    float64
+	updateCheck bool   // look for a newer release once a day
+	newer       string // its name, if there is one
 	forceRare   string // a tier, for previews
 	types       map[string]typeConf
 	extraTests  []string // more commands that run tests
@@ -44,7 +46,7 @@ type Options struct {
 
 func defaults() Options {
 	c := orange
-	return Options{hours: 3, main: true, clawd: true, clawdSize: "small", clawdStyle: "text", clawdColor: &c, accessories: true, rareRate: 0.04}
+	return Options{hours: 3, main: true, clawd: true, clawdSize: "small", clawdStyle: "text", clawdColor: &c, accessories: true, rareRate: 0.04, updateCheck: true}
 }
 
 type namedColour struct {
@@ -124,6 +126,7 @@ var settings = []setting{
 		return func(o *Options) { o.clawdColor = c }, ok && err == nil
 	}},
 	{"accessories", yesNo(func(o *Options, b bool) { o.accessories = b })},
+	{"update_check", yesNo(func(o *Options, b bool) { o.updateCheck = b })},
 	{"rare_rate", number(0, 1, func(o *Options, n float64) { o.rareRate = n })},
 }
 

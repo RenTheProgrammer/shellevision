@@ -2,14 +2,14 @@ agent-watch: a live, read-only dashboard of Claude Code subagents and their main
 
 Reads ~/.claude/projects/<project>/<session>/subagents/agent-*.jsonl (+ .meta.json)
 and shows each agent's goal, progress (from its to-do list), current work and status.
-Nothing is ever written.
+It never changes them. The one thing it writes is a note in your cache folder of the latest release (see --no-update-check).
 
   agent-watch               watch the project of the current directory
   agent-watch --all         every project
   agent-watch --done        idle and finished agents too (default: only running ones)
-  agent-watch --split       open itself in a kitty split (kitty remote control): on the right, or at the
+  agent-watch --split       open itself in a split, in kitty (by remote control) or tmux: on the right, or at the
                             bottom when the window is narrow; it moves along when the window is resized.
-                            The pane follows the Claude session of the window it was opened from: when that
+                            The pane follows the Claude session of the window or pane it was opened from: when that
                             session ends it says so, and when another one starts there it shows that project.
                             In another terminal, run agent-watch in a pane yourself
   agent-watch --once        print one frame and exit (no animation)
@@ -28,6 +28,10 @@ Nothing is ever written.
   agent-watch --clawd-color teal     Clawd's colour: RRGGBB (or '#RRGGBB', quoted because of the #), accent (each
                                      card's own colour) or orange (default), coral, pink, purple, blue, teal,
                                      green, yellow, white. AGENT_WATCH_CLAWD_COLOR sets the default.
+  agent-watch --version              which version this is
+  agent-watch --check-update         whether there is a newer one, and how to get it
+  agent-watch --no-update-check      don't look for a newer release (once a day, on GitHub; the header tells when there is one).
+                                     --update-check: do, even if a config file doesn't
 
 Keys: a switches between running agents only and all agents, q or Esc quits.
 
@@ -42,6 +46,7 @@ AGENT_WATCH_CLAWD_COLOR, then the project file, then the global file, then the d
   clawd_style = "text"      # text | pixel
   clawd_color = "orange"    # a name, hex or accent
   accessories = true        # hats and glasses; false: --no-accessories
+  update_check = true       # false: --no-update-check
   rare_rate = 0.04          # the chance that a Clawd is rare, 0 to 1
 
   [types.backend-developer]         # an agent type; without colors, its name picks them

@@ -123,6 +123,7 @@ type fakeKitty struct {
 }
 
 func fake(t *testing.T, tab *kittyTab) *fakeKitty {
+	t.Setenv("TMUX", "")
 	k := &fakeKitty{tab: tab}
 	swap(t, &kittySocket, func() string { return "unix:@k" })
 	swap(t, &kittyRC, func(args ...string) (string, error) {
@@ -178,12 +179,13 @@ func TestSplit(t *testing.T) {
 }
 
 func TestSplitWithoutKitty(t *testing.T) {
+	t.Setenv("TMUX", "")
 	t.Setenv("TERM", "xterm")
 	t.Setenv("KITTY_WINDOW_ID", "")
 	_ = os.Unsetenv("KITTY_WINDOW_ID")
 	swap(t, &kittySocket, func() string { return "" })
 	err := split(nil, "")
-	contains(t, err.Error(), "this isn't kitty", "tmux split-window -h")
+	contains(t, err.Error(), "neither kitty nor tmux")
 	lacks(t, err.Error(), "listen_on")
 	var f failure
 	if !errors.As(err, &f) {
