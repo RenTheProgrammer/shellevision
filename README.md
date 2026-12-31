@@ -41,6 +41,10 @@ You get a message when:
 
 In kitty they only come while you can't see the pane. `--no-notify` turns them off.
 
+## Tokens
+
+Each card tells how full the agent's context is, such as `context 142k (14%)`. It turns amber from 80%. Where there is room, it also tells how many tokens the agent wrote.
+
 ## What he acts out
 
 | | | | |

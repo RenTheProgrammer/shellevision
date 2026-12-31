@@ -353,3 +353,30 @@ func TestWavesAFlagWhenItNeedsAnAnswer(t *testing.T) {
 		testkit.Equal(t, fmt.Sprint(c.state, c.age), fmt.Sprint(drawn), fmt.Sprint([]string{c.scene}))
 	}
 }
+
+func TestCardShowsTheContext(t *testing.T) {
+	testkit.At(t, testkit.TestNow)
+	a := worker("n", "reading", 5)
+	a.Model, a.Context, a.Window, a.Written = "claude-sonnet-5-6", 142_300, 1_000_000, 38_400
+	line := func(width int) string {
+		return strings.Split(testkit.Strip(card(a, width, testkit.TestNow, 0, testOptions(nil), 0)), "\n")[2]
+	}
+	testkit.Contains(t, line(110), "sonnet-5-6  ·  12m 39s  ·  context 142k (14%)  ·  1 tool calls  ·  38k written")
+	testkit.Contains(t, line(58), "backend-developer  ·  sonnet-5-6  ·  12m 39s  ·  14%")
+	testkit.Contains(t, line(44), "backend-developer  ·  12m 39s  ·  14%")
+	for width := 20; width < 120; width++ {
+		for _, l := range card(a, width, testkit.TestNow, 0, testOptions(nil), 0) {
+			if ansi.VisibleLen(l) != width {
+				t.Fatalf("width %d: %q", width, testkit.Strip([]string{l}))
+			}
+		}
+	}
+	amber := func() bool {
+		return strings.Contains(card(a, 110, testkit.TestNow, 0, testOptions(nil), 0)[2], ansi.Foreground(ansi.Amber)+"context")
+	}
+	testkit.Equal(t, "plenty of room", amber(), false)
+	a.Context = 850_000
+	testkit.Equal(t, "nearly full", amber(), true)
+	a.Window = 0
+	testkit.Contains(t, line(110), "context 850k  ·")
+}

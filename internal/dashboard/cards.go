@@ -79,6 +79,38 @@ func shimmer(width int, g config.Gradient, tick int) string {
 
 func abs(x float64) float64 { return max(x, -x) }
 
+// thousands is a number of tokens, short.
+func thousands(n int) string {
+	switch {
+	case n < 1000:
+		return fmt.Sprint(n)
+	case n < 999_500:
+		return fmt.Sprintf("%dk", kit.Round(float64(n)/1000))
+	}
+	return fmt.Sprintf("%.1fM", float64(n)/1e6)
+}
+
+const nearlyFull = 0.8 // of the context, then it turns amber
+
+// contextOf tells how full his context is, as elaborately as fits, and whether that is nearly full.
+func contextOf(a *transcript.Agent, fits func(string) bool) (text string, full bool) {
+	if a.Context == 0 {
+		return "", false
+	}
+	texts := []string{"context " + thousands(a.Context)}
+	if a.Window > 0 {
+		part := float64(a.Context) / float64(a.Window)
+		percent := fmt.Sprintf("%d%%", kit.Round(part*100))
+		texts, full = []string{texts[0] + " (" + percent + ")", "context " + percent, percent}, part >= nearlyFull
+	}
+	for _, t := range texts {
+		if fits(t) {
+			return t, full
+		}
+	}
+	return "", full
+}
+
 // lineCard is a whole agent in one line.
 func lineCard(a *transcript.Agent, width int, now float64, tick int, opts *Settings) []string {
 	colours, _ := opts.typeLook(a.Kind())
@@ -158,8 +190,14 @@ func card(a *transcript.Agent, width int, now float64, tick int, opts *Settings,
 	fits := func(limit int, parts ...string) bool {
 		return ansi.Length(kind+rare+dot+strings.Join(parts, dot)) <= limit
 	}
+	context, full := contextOf(a, func(text string) bool { return fits(inner, elapsed, text) })
 	model := strings.ReplaceAll(a.Model, "claude-", "")
-	if model != "" && fits(inner-1, model, elapsed) { // on a narrow card, the time matters more than the model
+	if beside := model + dot + elapsed; model != "" && context != "" && !fits(inner-1, beside, context) {
+		if short, _ := contextOf(a, func(text string) bool { return fits(inner-1, beside, text) }); short != "" {
+			context = short
+		}
+	}
+	if model != "" && (context == "" && fits(inner-1, model, elapsed) || context != "" && fits(inner-1, model, elapsed, context)) { // on a narrow card, the time matters more than the model
 		elapsed = model + dot + elapsed
 	}
 	sub := ansi.Foreground(accent) + kind
@@ -169,8 +207,20 @@ func card(a *transcript.Agent, width int, now float64, tick int, opts *Settings,
 	sub += ansi.Reset
 	if fits(inner, elapsed) {
 		sub += ansi.Foreground(ansi.Muted) + dot + elapsed
+		if context != "" {
+			sub += dot
+			if full {
+				sub += ansi.Foreground(ansi.Amber)
+			}
+			sub += context + ansi.Foreground(ansi.Muted)
+			elapsed += dot + context
+		}
 		if calls := fmt.Sprintf("%d tool calls", a.Tools); fits(inner, elapsed, calls) {
 			sub += dot + calls
+			elapsed += dot + calls
+		}
+		if written := thousands(a.Written) + " written"; a.Written > 0 && fits(inner, elapsed, written) {
+			sub += dot + written
 		}
 		sub += ansi.Reset
 	}
