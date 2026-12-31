@@ -54,4 +54,17 @@ go test ./internal/clawd -run TestDocs -docs
 git tag v1.2.3 && git push origin v1.2.3
 ```
 
-GitHub then tests it, builds it for Linux and macOS, and publishes a release. Its notes are the commit messages since the release before, so those are worth writing well. To see them beforehand, make the tag and run `scripts/release-notes.sh v1.2.3` before you push it.
+GitHub then tests it, builds it for Linux and macOS, and publishes a release. Its notes list the first line of each commit message since the release before. So make that line say what changed for the user, and start it with a type, which decides the category:
+
+| Type | Category |
+|---|---|
+| `feat:` | New |
+| `fix:` | Fixed |
+| `perf:` | Faster |
+| `docs:` | Documentation |
+| `refactor:`, `test:`, `build:`, `ci:`, `chore:`, `style:` | Under the hood |
+| none | Other |
+
+For example `fix(tmux): the split opens in the right folder`. With an exclamation mark, as in `feat!:`, a change is marked as breaking.
+
+To see the notes beforehand, make the tag and run `scripts/release-notes.sh v1.2.3` before you push it.
