@@ -405,3 +405,111 @@ func (c *canvas) circuit(k int) {
 		}
 	}
 }
+
+// typewriter is for documentation: four lines, a bell after each, and the page is done.
+func (c *canvas) typewriter(k int) {
+	const lineFrames = 9
+	body, ink := ansi.RGB{58, 112, 128}, ansi.RGB{120, 118, 126}
+	lengths := []int{4, 5, 5, 3}
+	page := func(x, top, high, lines, typed int) { // the last of its lines has so many letters
+		c.rect(x, top, 7, high, paper)
+		for n := range lines {
+			long, colour := lengths[n], ink
+			if n == lines-1 {
+				long = min(long, typed)
+			}
+			if n == 0 { // the title
+				colour = ansi.RGB{52, 120, 220}
+			}
+			c.rect(x+1, top+1+2*n, long, 1, colour)
+		}
+	}
+	c.rect(25, 17, 11, 1, wood)
+	c.rect(26, 18, 1, 4, darkWood)
+	c.rect(34, 18, 1, 4, darkWood)
+	line, moment := k/lineFrames, k%lineFrames
+	shift := 1 - moment*3/lineFrames // the carriage goes left, and back for the next line
+	if line >= len(lengths) {
+		shift = 0
+	} else {
+		page(27+shift, 8-2*line, 3+2*line, line+1, moment+1)
+		if moment == lineFrames-1 { // ding
+			c.dot(35, 8, gold)
+			c.dot(34, 7, gold)
+			c.dot(35, 6, gold)
+		}
+	}
+	c.rect(25+shift, 11, 10, 1, bright)
+	c.rect(26, 12, 9, 5, body)
+	c.rect(26, 12, 9, 1, ansi.Lerp(body, white, 0.3))
+	for row := range 2 {
+		for i := range 4 {
+			key := pale
+			if line < len(lengths) && (k*3+1)%8 == row*4+i { // pressed
+				key = ansi.Lerp(body, ansi.Black, 0.4)
+			}
+			c.dot(27+2*i, 14+row, key)
+		}
+	}
+	if line < len(lengths) {
+		c.reach(14 - k%2)
+		c.rect(24, c.hand+1, 2, 1, ansi.RGB{186, 98, 70})
+		return
+	}
+	c.reach(8) // he holds it up
+	page(25, 0, 10, 4, 9)
+	if k%6 < 4 {
+		for _, p := range []point{{33, 1}, {34, 4}, {33, 8}} {
+			c.dot(p.x, p.y, gold)
+		}
+	}
+}
+
+// easel is where a designer paints a page: a bar, a picture, text and a button, whose colour he changes in the end.
+func (c *canvas) easel(k int) {
+	for i := range 6 { // its legs
+		c.dot(27-i/3, 16+i, wood)
+		c.dot(33+i/3, 16+i, wood)
+	}
+	c.rect(30, 16, 1, 4, darkWood)
+	c.rect(25, 0, 11, 15, bright)
+	c.rect(26, 1, 9, 13, paper)
+	c.rect(24, 15, 12, 1, wood)
+	violet, sky, text, magenta := ansi.RGB{128, 90, 213}, ansi.RGB{150, 206, 240}, ansi.RGB{150, 148, 156}, ansi.RGB{240, 60, 140}
+	for _, b := range []struct {
+		x, y, w, h, from, to int
+		colour               ansi.RGB
+	}{{26, 1, 9, 2, 0, 7, violet}, {27, 4, 7, 4, 7, 16, sky}, {27, 9, 6, 1, 16, 20, text}, {27, 10, 4, 1, 20, 23, text}, {28, 12, 5, 2, 23, 29, inkGreen}, {28, 12, 5, 2, 31, 37, magenta}} {
+		if k < b.from {
+			continue
+		}
+		wide := min(b.w, (k-b.from+1)*b.w/(b.to-b.from))
+		c.rect(b.x, b.y, wide, b.h, b.colour)
+		if k < b.to { // the brush is here
+			x, y := b.x+max(0, wide-1), b.y+k%b.h
+			c.pen(x, y, wood)
+			c.dot(x, y, ansi.Lerp(b.colour, ansi.Black, 0.25))
+		}
+	}
+	if k >= 16 { // the picture has a sun and a hill
+		c.dot(32, 5, gold)
+		c.rect(28, 7, 4, 1, inkGreen)
+		c.rect(29, 6, 2, 1, inkGreen)
+	}
+	if k < 37 {
+		return
+	}
+	c.reach(12)
+	pressed := k >= 41 && k < 44
+	if pressed {
+		c.rect(28, 12, 5, 2, ansi.Lerp(magenta, ansi.Black, 0.3))
+	}
+	for i, wide := range []int{1, 2, 3, 2} { // the pointer
+		c.rect(32, 13+i+max(0, 40-k), wide, 1, eyeC)
+	}
+	if k >= 41 {
+		for _, p := range []point{{26, 11}, {34, 11}, {30, 10}} {
+			c.dot(p.x, p.y-(k-41)/3, gold)
+		}
+	}
+}

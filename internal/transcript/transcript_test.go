@@ -189,6 +189,9 @@ func TestScenesOfTheirOwn(t *testing.T) {
 		return testkit.Used(testkit.TestNow, "Bash", map[string]any{"command": command})
 	}
 	read := testkit.Used(testkit.TestNow, "Read", map[string]any{"file_path": "a.go"})
+	edit := func(file string) string {
+		return testkit.Used(testkit.TestNow, "Edit", testkit.Fields{"file_path": file})
+	}
 	for _, c := range []struct{ kind, line, scene string }{
 		{"code-reviewer", read, "reviewing"}, {"feature-dev:code-reviewer", bash("git diff main"), "reviewing"}, {"Security-Review", bash("cat a.go"), "reviewing"},
 		{"code-reviewer", bash("go test ./..."), "running tests"}, {"code-reviewer", bash("rg TODO"), "searching code"}, {"backend-developer", read, "reading"}, {"backend-developer", bash("git diff"), "git"},
@@ -197,6 +200,12 @@ func TestScenesOfTheirOwn(t *testing.T) {
 		{"agent", bash("git add -A && git commit -m 'x: git push'"), "committing"}, {"code-reviewer", bash("git -C /a commit -m x"), "committing"},
 		{"agent", bash("git commit -qm x && git push"), "pushing"}, {"agent", bash("git stash push"), "git"}, {"agent", bash("git log --grep commit"), "git"},
 		{"agent", testkit.Used(testkit.TestNow, "mcp__docs__search", nil), "calling"},
+		{"agent", edit("README.md"), "writing docs"}, {"agent", edit("docs/guide.rst"), "writing docs"}, {"agent", edit("main.go"), "writing code"},
+		{"docs-writer", edit("site/index.html"), "writing docs"}, {"code-documenter", edit("main.go"), "writing docs"}, {"docs-writer", read, "reading"},
+		{"docs-writer", edit("tests/a.test.ts"), "writing tests"}, {"docker-expert", edit("main.go"), "writing code"},
+		{"ui-designer", edit("src/Button.tsx"), "designing"}, {"team:ui_ux_designer", edit("a.html"), "designing"}, {"designer", edit("a.html"), "designing"}, {"agent", edit("src/site.css"), "designing"},
+		{"ui-designer", edit("spec.md"), "writing docs"}, {"ui-designer", read, "reading"}, {"api-designer", edit("api.go"), "writing code"}, {"build-fixer", edit("a.go"), "writing code"},
+		{"agent", testkit.Used(testkit.TestNow, "mcp__claude_ai_Figma__use_figma", nil), "designing"},
 		{"agent", bash("gh pr checks 12 --watch"), "watching checks"}, {"code-reviewer", bash("sleep 8; gh pr checks -R a/b"), "watching checks"},
 		{"agent", bash("git push && gh run watch 53 --exit-status"), "watching checks"}, {"agent", bash("gh pr checks # lint and build"), "watching checks"},
 		{"agent", bash("gh pr view 12"), "git"}, {"agent", bash("gh pr create --title checks"), "git"},

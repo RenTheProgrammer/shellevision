@@ -438,10 +438,19 @@ func (a *Agent) Scene(extraTests []string) string {
 	} else {
 		phase = cmp.Or(activityTools[a.lastTool.name], phase)
 	}
+	if phase == "writing code" && docsFile.MatchString(a.lastTool.str("file_path")) {
+		return "writing docs"
+	}
+	if phase == "writing code" && designFile.MatchString(a.lastTool.str("file_path")) {
+		return "designing"
+	}
 	if a.lastTool.name == "Monitor" && commandActivity(a.lastTool.str("command"), "working") == "watching checks" {
 		return "watching checks"
 	}
 	if phase == "working" && strings.HasPrefix(a.lastTool.name, "mcp__") {
+		if designTool.MatchString(a.lastTool.name) {
+			return "designing"
+		}
 		return "calling"
 	}
 	if !a.Main {
@@ -454,12 +463,20 @@ func (a *Agent) Scene(extraTests []string) string {
 	return phase
 }
 
+// docsFile is a file for people to read. CLAUDE.md and the like are too, near enough.
+var docsFile = regexp.MustCompile(`(?i)\.(?:md|mdx|markdown|rst|adoc|asciidoc|tex)\z`)
+
+// designFile and designTool: styles and drawings, and MCP tools for them.
+var designFile, designTool = regexp.MustCompile(`(?i)\.(?:css|scss|sass|less|svg)\z`), regexp.MustCompile(`(?i)figma|penpot`)
+
 // specialists are the types of agents that have a scene of their own, and what they do it instead of.
 var specialists = []struct {
 	kind    *regexp.Regexp
 	scene   string
 	instead []string
 }{
+	{regexp.MustCompile(`(?i)\bdocs?\b|document|\bwriter\b`), "writing docs", []string{"writing code"}},
+	{regexp.MustCompile(`(?i)(?:\A|[^a-z])(?:u[ix]|uiux)(?:[^a-z]|\z)|(?:\A|:)designer|(?:web|visual|graphic|product|interface)[-_ ]design`), "designing", []string{"writing code"}},
 	{regexp.MustCompile(`(?i)review`), "reviewing", []string{"reading", "git"}},
 	{regexp.MustCompile(`(?i)\bplan|architect`), "planning", []string{"reading", "searching code"}},
 	{regexp.MustCompile(`(?i)explor`), "investigating", []string{"reading", "searching code"}},

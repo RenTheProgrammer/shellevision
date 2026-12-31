@@ -285,6 +285,10 @@ func scenery(phase string, k, y int) *canvas {
 			rect(24-i, 11+down+i, 2, 1, wood)
 		}
 		c.reach(min(16, 12+down))
+	case "writing docs":
+		c.typewriter(k)
+	case "designing":
+		c.easel(k)
 	case "deploying":
 		c.cloud(k)
 	case "flashing a device":
