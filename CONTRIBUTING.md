@@ -48,7 +48,7 @@ The animations in the README are drawn by the program's own code:
 go test ./internal/clawd -run TestDocs -docs
 ```
 
-So are those in the gallery, a web page that plays every animation and lets you dress Clawd. `scripts/gallery.sh` compiles it into `dist/gallery/`; to look at it, serve that folder with any web server.
+So are those in the gallery, a web page that plays every animation and lets you dress Clawd. `scripts/gallery.sh` compiles it into `dist/gallery/`; to look at it, serve that folder with any web server. GitHub puts it [online](https://rentheprogrammer.github.io/shellevision/) after every push to `main`.
 
 `docs/pane.png` is a picture of an example pane and was made by hand.
 

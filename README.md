@@ -44,6 +44,8 @@ Press `a` to also show finished agents and `q` to quit. `agent-watch --help` lis
 
 The main session summons each new agent with a spell. Agents wave goodbye when they are done, get tired after an hour, and dress for the season.
 
+**[See all the animations in the gallery](https://rentheprogrammer.github.io/shellevision/)**, where you can also dress Clawd yourself.
+
 Every agent has a look of its own, and a few are rare:
 
 ![A teal Clawd with a crown, a purple one with sunglasses, and three rare ones: golden, rainbow and ghost](docs/looks.gif)
