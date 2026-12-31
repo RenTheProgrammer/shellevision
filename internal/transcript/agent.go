@@ -54,6 +54,9 @@ type Agent struct {
 	Stuck                     float64 // since when he keeps failing; 0: he doesn't
 	failures                  failures
 	Verdict                   *verdict
+	Context, Window           int    // the tokens in his context, and how many fit; 0: not known
+	Written                   int    // tokens, by a main session in this turn
+	counted                   string // the last reply whose usage is in there
 
 	// the main session only
 	Main    bool
@@ -136,7 +139,8 @@ type record struct {
 	Message                               struct {
 		Content    any
 		StopReason string `json:"stop_reason"`
-		Model      string
+		ID, Model  string
+		Usage      usage
 	}
 }
 
@@ -209,7 +213,7 @@ func (a *Agent) consume(r *record) {
 	}
 	if prompt := asked(r); prompt != "" { // a new turn
 		a.brief, a.briefed, a.Started, a.Tools, a.lastTool, a.endedTurn = prompt, true, parseTime(r.Timestamp), 0, nil, false
-		a.Tests, a.Verdict = "", nil
+		a.Tests, a.Verdict, a.Written = "", nil, 0
 		a.Stuck, a.failures = 0, failures{}
 	} else if r.Type == "user" && !a.briefed {
 		return
@@ -261,6 +265,7 @@ func (a *Agent) consumeLine(r *record) {
 	if r.Type != "assistant" {
 		return
 	}
+	a.count(r.Message.ID, r.Message.Model, r.Message.Usage)
 	a.endedTurn = r.Message.StopReason == "end_turn"
 	for _, b := range blocks {
 		if b.Type != "tool_use" {
