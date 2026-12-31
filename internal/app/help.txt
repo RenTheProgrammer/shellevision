@@ -1,49 +1,49 @@
-agent-watch: a live, read-only dashboard of Claude Code subagents and their main session, for any project that uses them.
+shellevision: a live, read-only dashboard of Claude Code subagents and their main session, for any project that uses them.
 
 Reads ~/.claude/projects/<project>/<session>/subagents/agent-*.jsonl (+ .meta.json)
 and shows each agent's goal, progress (from its to-do list), current work and status.
 It never changes them. The one thing it writes is a note in your cache folder of the latest release (see --no-update-check).
 
-  agent-watch               watch the project of the current directory
-  agent-watch --all         every project
-  agent-watch --done        idle and finished agents too (default: only running ones)
-  agent-watch --split       open itself in a split, in kitty (by remote control) or tmux: on the right, or at the
+  shellevision              watch the project of the current directory
+  shellevision --all        every project
+  shellevision --done       idle and finished agents too (default: only running ones)
+  shellevision --split      open itself in a split, in kitty (by remote control) or tmux: on the right, or at the
                             bottom when the window is narrow; it moves along when the window is resized.
                             The pane follows the Claude session of the window or pane it was opened from: when that
                             session ends it says so, and when another one starts there it shows that project.
-                            In another terminal, run agent-watch in a pane yourself
-  agent-watch --demo        a made-up session that plays by itself, to see what it is like (try it with --clawd-style pixel)
-  agent-watch --once        print one frame and exit (no animation)
-  agent-watch --hours 6     how far back to look (default 3)
-  agent-watch --no-main     no card for the main session, the one you talk to (--main: show it even if a config file
+                            In another terminal, run shellevision in a pane yourself
+  shellevision --demo       a made-up session that plays by itself, to see what it is like (try it with --clawd-style pixel)
+  shellevision --once       print one frame and exit (no animation)
+  shellevision --hours 6    how far back to look (default 3)
+  shellevision --no-main    no card for the main session, the one you talk to (--main: show it even if a config file
                             doesn't). It shows your last prompt and what is done about it, and says when it waits for you
-  agent-watch --no-big      no double-height header (kitty text sizing)
-  agent-watch --no-clawd    no animated Clawd in the running cards (--clawd: show him even if a config file doesn't)
-  agent-watch --clawd-size large     the three-row Clawd (default: small, two rows); a hat adds a row
-  agent-watch --clawd-style pixel    Clawd as a real picture with a scene for each activity, such as a treadmill
+  shellevision --no-big     no double-height header (kitty text sizing)
+  shellevision --no-clawd   no animated Clawd in the running cards (--clawd: show him even if a config file doesn't)
+  shellevision --clawd-size large    the three-row Clawd (default: small, two rows); a hat adds a row
+  shellevision --clawd-style pixel   Clawd as a real picture with a scene for each activity, such as a treadmill
                                      for running tests. He also cheers or falls when tests pass or fail, appears
                                      by a spell of the main session (without its card he drops in or hatches), ticks a box when a to-do is done, runs into
                                      a wall when he is stuck, waves a flag when Claude needs your answer, types documentation on a typewriter, paints designs on an easel, packs a parcel for a commit and launches a rocket for a push, hoists containers into a cloud for a deployment, brings a circuit board to life when a device is flashed, watches the checks of a pull request on television, has a scene of his own as a reviewer, planner or explorer, hands over his report and waves when he is
                                      done (and a neighbour waves back) and sleeps when idle (idle agents: --done).
                                      He gets tired after an hour, and hats follow the season. In terminals with kitty's graphics protocol. Elsewhere, in tmux and with --once he stays text (the default)
-  agent-watch --no-accessories       no hats and glasses (--accessories: show them even if a config file doesn't)
-  agent-watch --clawd-color teal     Clawd's colour: RRGGBB (or '#RRGGBB', quoted because of the #), accent (each
+  shellevision --no-accessories      no hats and glasses (--accessories: show them even if a config file doesn't)
+  shellevision --clawd-color teal    Clawd's colour: RRGGBB (or '#RRGGBB', quoted because of the #), accent (each
                                      card's own colour) or orange (default), coral, pink, purple, blue, teal,
-                                     green, yellow, white. AGENT_WATCH_CLAWD_COLOR sets the default.
-  agent-watch --no-notify            no notifications. They come when Claude needs an answer or is done after a minute or more,
+                                     green, yellow, white. SHELLEVISION_CLAWD_COLOR sets the default.
+  shellevision --no-notify           no notifications. They come when Claude needs an answer or is done after a minute or more,
                                      when an agent keeps failing at something, and when agents are done. In kitty only
                                      while the pane can't be seen (--notify: send them even if a config file doesn't)
-  agent-watch --version              which version this is
-  agent-watch --check-update         whether there is a newer one, and how to get it
-  agent-watch --no-update-check      don't look for a newer release (once a day, on GitHub; the header tells when there is one).
+  shellevision --version             which version this is
+  shellevision --check-update        whether there is a newer one, and how to get it
+  shellevision --no-update-check     don't look for a newer release (once a day, on GitHub; the header tells when there is one).
                                      --update-check: do, even if a config file doesn't
 
 Keys: a switches between running agents only and all agents. The arrow keys (or j and k) select a card, Enter opens it: the
 whole task and to-do list, and what the agent did lately. Esc goes back, and quits when nothing is selected. q quits.
 
-Config files, both optional: ~/.config/agent-watch.toml (or $XDG_CONFIG_HOME/agent-watch.toml) for every project, and
-.agent-watch.toml in the current directory or its nearest parent that has one. Precedence: flags, then
-AGENT_WATCH_CLAWD_COLOR, then the project file, then the global file, then the defaults. Unknown keys are ignored.
+Config files, both optional: ~/.config/shellevision.toml (or $XDG_CONFIG_HOME/shellevision.toml) for every project, and
+.shellevision.toml in the current directory or its nearest parent that has one. Precedence: flags, then
+SHELLEVISION_CLAWD_COLOR, then the project file, then the global file, then the defaults. Unknown keys are ignored.
 
   hours = 3
   main = true               # false: --no-main

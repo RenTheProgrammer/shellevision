@@ -123,10 +123,10 @@ func self() string {
 // unreachable says how to get a dashboard next to the session without kitty's remote control.
 func unreachable(why string) error {
 	me := self()
-	if _, err := exec.LookPath("agent-watch"); err == nil {
-		me = "agent-watch"
+	if _, err := exec.LookPath("shellevision"); err == nil {
+		me = "shellevision"
 	}
-	text := fmt.Sprintf("agent-watch: can't open a split: %s.\nRun %s in a pane of your terminal instead, or start tmux, where --split works too.", why, me)
+	text := fmt.Sprintf("shellevision: can't open a split: %s.\nRun %s in a pane of your terminal instead, or start tmux, where --split works too.", why, me)
 	if isKitty() {
 		text += "\nTo let --split reach kitty, add this line to ~/.config/kitty/kitty.conf and restart kitty:\n    listen_on unix:@kitty"
 	}
@@ -159,7 +159,7 @@ func Split(args []string, envColour string) error {
 		case socket == "":
 			return unreachable("kitty didn't answer: " + err.Error())
 		}
-		return kit.Failure("agent-watch: kitty didn't answer: " + err.Error())
+		return kit.Failure("shellevision: kitty didn't answer: " + err.Error())
 	}
 	// kitty only honours vsplit/hsplit in the splits layout
 	if _, err := kittyRC(slices.Concat([]string{"goto-layout"}, match, []string{"splits"})...); err != nil {
@@ -167,7 +167,7 @@ func Split(args []string, envColour string) error {
 		if socket == "" && errors.As(err, &no) {
 			return unreachable("kitty refused remote control or its splits layout: " + err.Error())
 		}
-		return problem(err, fmt.Sprintf("agent-watch: kitty can't switch to the splits layout: %v\n"+
+		return problem(err, fmt.Sprintf("shellevision: kitty can't switch to the splits layout: %v\n"+
 			"If enabled_layouts is set in ~/.config/kitty/kitty.conf, add splits to it.", err))
 	}
 	columns := 200
@@ -180,13 +180,13 @@ func Split(args []string, envColour string) error {
 	if columns*sideBias >= minSide*100 {
 		placement, location, bias = "right", "vsplit", sideBias
 	}
-	launch := append([]string{"launch", "--location=" + location, fmt.Sprintf("--bias=%d", bias), "--title=agent-watch", "--keep-focus",
+	launch := append([]string{"launch", "--location=" + location, fmt.Sprintf("--bias=%d", bias), "--title=shellevision", "--keep-focus",
 		"--cwd=" + kit.Getwd()}, match...)
 	if xdg := os.Getenv("XDG_CONFIG_HOME"); xdg != "" {
 		launch = append(launch, "--env=XDG_CONFIG_HOME="+xdg)
 	}
 	if _, err := kittyRC(append(launch, PaneCommand(args, me, placement, envColour)...)...); err != nil {
-		return problem(err, fmt.Sprintf("agent-watch: kitty refused the split: %v", err))
+		return problem(err, fmt.Sprintf("shellevision: kitty refused the split: %v", err))
 	}
 	fmt.Println(opened(placement))
 	return nil
@@ -194,9 +194,9 @@ func Split(args []string, envColour string) error {
 
 func opened(placement string) string {
 	if placement == "right" {
-		return "agent-watch opened in a split on the right."
+		return "shellevision opened in a split on the right."
 	}
-	return "agent-watch opened in a split at the bottom."
+	return "shellevision opened in a split at the bottom."
 }
 
 // PaneCommand is what runs in the new pane. me: the window it is opened from.

@@ -8,7 +8,7 @@
   <img src="docs/spell.gif" alt="Clawd in a top hat waves a wand, and a new Clawd appears in a beam of light" width="468">
 </p>
 
-`agent-watch` is a live dashboard for the terminal. It shows what your Claude Code session and each of its subagents are doing, and a little Clawd acts it out.
+`shellevision` is a live dashboard for the terminal. It shows what your Claude Code session and each of its subagents are doing, and a little Clawd acts it out.
 
 ![A pane with four cards: the main session and three subagents, each with its goal, progress and current action](docs/pane.png)
 
@@ -23,14 +23,14 @@ For Linux and macOS. Run it again to update. Panes that are open tell you to reo
 ## Use
 
 ```sh
-agent-watch                        # agents of the project you are in
-agent-watch --split                # in a split next to your session (kitty or tmux)
-agent-watch --clawd-style pixel    # Clawd as pixel art, as in the pictures here
-agent-watch --all                  # agents of every project
-agent-watch --demo                 # a made-up session, to see what it is like
+shellevision                       # agents of the project you are in
+shellevision --split               # in a split next to your session (kitty or tmux)
+shellevision --clawd-style pixel   # Clawd as pixel art, as in the pictures here
+shellevision --all                 # agents of every project
+shellevision --demo                # a made-up session, to see what it is like
 ```
 
-Press `a` to also show finished agents, and `q` to quit. Select a card with the arrow keys and open it with Enter, to see the whole task and what the agent did lately; Esc goes back. When all agents are done, you get a summary. `agent-watch --help` lists everything else.
+Press `a` to also show finished agents, and `q` to quit. Select a card with the arrow keys and open it with Enter, to see the whole task and what the agent did lately; Esc goes back. When all agents are done, you get a summary. `shellevision --help` lists everything else.
 
 ## Notifications
 
@@ -81,7 +81,7 @@ Where pixel Clawd isn't possible, you get the text one.
 
 ## Settings
 
-Put these in `~/.config/agent-watch.toml`, or in `.agent-watch.toml` for one project. All are optional.
+Put these in `~/.config/shellevision.toml`, or in `.shellevision.toml` for one project. All are optional.
 
 ```toml
 clawd_style = "pixel"     # or "text"
@@ -94,11 +94,15 @@ hours = 3                 # how far back to look
 update_check = true       # look for a new release once a day
 ```
 
-`agent-watch --help` has the full list.
+`shellevision --help` has the full list.
 
 ## Privacy
 
 It only reads Claude Code's own files on your computer, and never changes them. The one thing it does online is asking GitHub for the latest version once a day, which `update_check = false` turns off.
+
+## It used to be called agent-watch
+
+Until v0.6.0 the command was `agent-watch`. That still works, and so do settings in `agent-watch.toml` if there is no `shellevision.toml`.
 
 ## More
 

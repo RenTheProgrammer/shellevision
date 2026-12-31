@@ -29,8 +29,8 @@ func places(t *testing.T) place {
 }
 
 func (p place) set(t *testing.T, global, project string) {
-	testkit.Write(t, filepath.Join(p.global, "agent-watch.toml"), global)
-	testkit.Write(t, filepath.Join(p.project, ".agent-watch.toml"), project)
+	testkit.Write(t, filepath.Join(p.global, "shellevision.toml"), global)
+	testkit.Write(t, filepath.Join(p.project, ".shellevision.toml"), project)
 }
 
 func (p place) options(t *testing.T, args ...string) (o config.Options, stderr string) {
@@ -92,7 +92,7 @@ func TestWrongConfig(t *testing.T) {
 	p.set(t, "hours = \n = 3", "hours = 4")
 	o, stderr = p.options(t)
 	testkit.Equal(t, "hours", o.Hours, 4)
-	testkit.Contains(t, stderr, "skipped", "agent-watch.toml")
+	testkit.Contains(t, stderr, "skipped", "shellevision.toml")
 	testkit.Equal(t, "lines", strings.Count(stderr, "\n"), 1)
 }
 
@@ -107,7 +107,7 @@ func TestArguments(t *testing.T) {
 	}
 	out := testkit.Captured(t, &os.Stdout, func() { _ = Run([]string{"--help"}) })
 	testkit.Equal(t, "help", out, help)
-	for _, m := range regexp.MustCompile(`(?m)^  agent-watch (--[a-z-]+)`).FindAllStringSubmatch(help, -1) { // every option it describes exists
+	for _, m := range regexp.MustCompile(`(?m)^  shellevision (--[a-z-]+)`).FindAllStringSubmatch(help, -1) { // every option it describes exists
 		if _, err := parseArguments([]string{m[1]}); err != nil && strings.Contains(err.Error(), "unknown") {
 			t.Error(err)
 		}
@@ -115,4 +115,16 @@ func TestArguments(t *testing.T) {
 	for _, s := range config.Settings {
 		testkit.Contains(t, help, "\n  "+s.Name+" = ")
 	}
+}
+
+func TestOldNames(t *testing.T) { // of when it was called agent-watch
+	p := places(t)
+	testkit.Write(t, filepath.Join(p.global, "agent-watch.toml"), "hours = 5\nmain = false")
+	testkit.Write(t, filepath.Join(p.project, ".agent-watch.toml"), "clawd_size = \"large\"")
+	o, stderr := p.options(t)
+	testkit.Equal(t, "both old files", testkit.Words(o.Hours, o.Main, o.ClawdSize), "5 false large")
+	p.set(t, "hours = 7", "")
+	o, _ = p.options(t)
+	testkit.Equal(t, "the new ones win", testkit.Words(o.Hours, o.Main, o.ClawdSize), "7 true small")
+	testkit.Equal(t, "silently", stderr, "")
 }

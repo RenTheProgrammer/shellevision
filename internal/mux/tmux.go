@@ -83,7 +83,7 @@ func tmuxSplit(args []string, envColour string) error {
 		split = append(split, "-e", "XDG_CONFIG_HOME="+xdg)
 	}
 	if _, err := tmux(slices.Concat(split, PaneCommand(args, me, placement, envColour))...); err != nil {
-		return kit.Failure(fmt.Sprintf("agent-watch: tmux refused the split: %v (it needs tmux 3.1 or newer)", err))
+		return kit.Failure(fmt.Sprintf("shellevision: tmux refused the split: %v (it needs tmux 3.1 or newer)", err))
 	}
 	fmt.Println(opened(placement))
 	return nil

@@ -52,7 +52,7 @@ func TestSplit(t *testing.T) {
 				t.Error(err)
 			}
 		})
-		testkit.Contains(t, out, "agent-watch opened in a split", c.where)
+		testkit.Contains(t, out, "shellevision opened in a split", c.where)
 		testkit.Equal(t, "layout", fmt.Sprint(k.calls[0]), "[goto-layout --match window_id:7 splits]")
 		launch := k.calls[1]
 		for _, want := range []string{"launch", c.location, "--keep-focus", "window_id:7", "--env=XDG_CONFIG_HOME=/conf", self()} {
