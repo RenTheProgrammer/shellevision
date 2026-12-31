@@ -59,6 +59,9 @@ var activities = []struct {
 			`|(?:pip3?|uv|poetry|bundle|composer|brew|apt|apt-get)` + flags + `(?:pip\s+)?(?:install|add|sync)` +
 			`|docker(?:-compose|\s+compose)?` + flags + `(?:build|pull)|make(?!\s+\S*(?:test|check|lint))|cmake|ninja|webpack|rollup|esbuild|(?:vite|next)\s+build` +
 			`|gradlew?\s(?:.*\s)?(?:build|assemble)|mvnw?\s(?:.*\s)?(?:package|install|compile)`)},
+	{"watching checks", starts(`gh` + flags + `(?:pr` + flags + `checks|run` + flags + `(?:watch|view|list))`)},
+	{"pushing", starts(`git` + flags + `push`)},
+	{"committing", starts(`git` + flags + `commit`)},
 	{"git", starts(`git|gh`)},
 	{"waiting", starts(`sleep|wait|tail\s(?:.*\s)?-(?:\w*[fF]\w*|-follow)`)},
 	{"searching code", starts(`[ef]?grep|rg|ag|ack|fd|find`)},
@@ -139,7 +142,7 @@ func commandActivity(command, phase string) string {
 		command = replace(heredoc, command, "${3}\n")
 		command = replace(piped, unquoted(command), " ")
 		for _, a := range activities {
-			if (phase == "working" || a.name == "building") && runs(a.tools, command) {
+			if (phase == "working" || a.name == "building" || a.name == "watching checks") && runs(a.tools, command) {
 				return a.name
 			}
 		}

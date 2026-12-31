@@ -34,6 +34,9 @@ func mascot(a *transcript.Agent, width, tick int, accent ansi.RGB, opts *Setting
 			if phase == "running tests" && a.LastSeen != 0 && now-a.LastSeen > clawd.FastAfter {
 				pace = 2
 			}
+			if phase == names.NeedsAnswer && a.LastSeen != 0 && now-a.LastSeen > clawd.UrgentAfter {
+				phase = names.StillNeedsAnswer
+			}
 			mood, k = sprites.mood(a, now, pace)
 			if phase == "working" && sprites.otherJob(a) {
 				phase = "plumbing"

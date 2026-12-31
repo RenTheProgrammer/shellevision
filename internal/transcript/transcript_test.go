@@ -80,7 +80,7 @@ func TestSessionStatus(t *testing.T) {
 		status, scene string
 	}{
 		{busy, "busy", false, "running", "searching the web"}, {over, "idle", false, "waiting", names.WaitingForYou}, {over, "", false, "waiting", names.WaitingForYou}, {busy, "", false, "running", "searching the web"},
-		{busy, "waiting", false, "waiting", names.WaitingForYou}, {busy, "waiting", true, "waiting", names.WaitingForYou}, {over, "idle", true, "running", names.WaitingForAgents}, {over, "", true, "running", names.WaitingForAgents},
+		{busy, "waiting", false, "waiting", names.NeedsAnswer}, {busy, "waiting", true, "waiting", names.NeedsAnswer}, {over, "idle", true, "running", names.WaitingForAgents}, {over, "", true, "running", names.WaitingForAgents},
 		{busy, "idle", false, "waiting", names.WaitingForYou}, {[]string{testkit.Typed(testkit.TestNow-900, "x"), testkit.Used(testkit.TestNow-800, "Read", nil)}, "busy", false, "running", "reading"},
 	} {
 		a := sessionOf(c.state, c.lines...)
@@ -181,5 +181,31 @@ func TestLongCommandsAreQuick(t *testing.T) {
 	}
 	if took := time.Since(start); took > 5*time.Second {
 		t.Error(took)
+	}
+}
+
+func TestScenesOfTheirOwn(t *testing.T) {
+	bash := func(command string) string {
+		return testkit.Used(testkit.TestNow, "Bash", map[string]any{"command": command})
+	}
+	read := testkit.Used(testkit.TestNow, "Read", map[string]any{"file_path": "a.go"})
+	for _, c := range []struct{ kind, line, scene string }{
+		{"code-reviewer", read, "reviewing"}, {"feature-dev:code-reviewer", bash("git diff main"), "reviewing"}, {"Security-Review", bash("cat a.go"), "reviewing"},
+		{"code-reviewer", bash("go test ./..."), "running tests"}, {"code-reviewer", bash("rg TODO"), "searching code"}, {"backend-developer", read, "reading"}, {"backend-developer", bash("git diff"), "git"},
+		{"Plan", read, "planning"}, {"feature-dev:code-architect", bash("rg TODO"), "planning"}, {"Plan", bash("git log"), "git"}, {"explanation-writer", read, "reading"},
+		{"Explore", read, "investigating"}, {"feature-dev:code-explorer", bash("rg TODO"), "investigating"}, {"Explore", bash("go test ./..."), "running tests"},
+		{"agent", bash("git add -A && git commit -m 'x: git push'"), "committing"}, {"code-reviewer", bash("git -C /a commit -m x"), "committing"},
+		{"agent", bash("git commit -qm x && git push"), "pushing"}, {"agent", bash("git stash push"), "git"}, {"agent", bash("git log --grep commit"), "git"},
+		{"agent", testkit.Used(testkit.TestNow, "mcp__docs__search", nil), "calling"},
+		{"agent", bash("gh pr checks 12 --watch"), "watching checks"}, {"code-reviewer", bash("sleep 8; gh pr checks -R a/b"), "watching checks"},
+		{"agent", bash("git push && gh run watch 53 --exit-status"), "watching checks"}, {"agent", bash("gh pr checks # lint and build"), "watching checks"},
+		{"agent", bash("gh pr view 12"), "git"}, {"agent", bash("gh pr create --title checks"), "git"},
+		{"agent", testkit.Used(testkit.TestNow, "Monitor", testkit.Fields{"command": "until gh pr checks 12; do sleep 30; done"}), "watching checks"},
+		{"agent", testkit.Used(testkit.TestNow, "Monitor", testkit.Fields{"command": "tail -f log"}), "waiting"},
+	} {
+		a := New("/x/agent-a.jsonl")
+		a.KindName = c.kind
+		a.Read([]byte(c.line))
+		testkit.Equal(t, c.kind+" "+c.line, a.Scene(nil), c.scene)
 	}
 }

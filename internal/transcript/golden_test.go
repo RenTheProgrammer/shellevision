@@ -7,13 +7,18 @@ import (
 )
 
 func TestGoldenCommands(t *testing.T) {
-	for _, c := range golden.Load(t).Commands {
+	g := golden.Load(t)
+	defer func() { g.Save(t) }()
+	for i := range g.Commands {
+		c := &g.Commands[i]
 		phase := commandPhase(c.Command, c.Description, c.Extra)
 		scene := phase
 		if phase == "working" || phase == "checking" {
 			scene = commandActivity(c.Command, phase)
 		}
-		if phase != c.Phase || scene != c.Scene {
+		if *golden.Update {
+			c.Phase, c.Scene = phase, scene
+		} else if phase != c.Phase || scene != c.Scene {
 			t.Errorf("%q, %q: got %s, %s; want %s, %s", c.Command, c.Description, phase, scene, c.Phase, c.Scene)
 		}
 	}

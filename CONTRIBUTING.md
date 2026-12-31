@@ -41,6 +41,7 @@ After changing on purpose what the dashboard draws, record the new results and c
 ```sh
 go test ./internal/clawd -run GoldenArt -update
 go test ./internal/dashboard -run GoldenFrames -update
+go test ./internal/transcript -run GoldenCommands -update   # which scene a command gets
 ```
 
 The animations in the README are drawn by the program's own code:

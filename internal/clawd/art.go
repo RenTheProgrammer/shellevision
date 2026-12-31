@@ -105,14 +105,14 @@ func (p Pose) Draw() picture {
 	switch {
 	case runs:
 		walk = k % 4
-	case Walks(mode) || kit.Among(mode, "waving", "handing over") && k >= 24:
+	case Walks(mode) || mode == "investigating" || kit.Among(mode, "waving", "handing over") && k >= 24:
 		walk = k / 3 % 4
 	}
 	happy := kit.Among(mode, "cheering", "waving", "greeting", "handing over") || kit.Among(mode, "ticking", "hatching", "dropping in") && k >= 24 ||
-		kit.Among(mode, "casting", "appearing", "receiving") && k >= 40 || mode == "plumbing" && k >= 34
-	asleep, sits, cheers := mode == "sleeping", mode == names.WaitingForYou, mode == "cheering"
+		kit.Among(mode, "casting", "appearing", "receiving") && k >= 40 || mode == "plumbing" && k >= 34 || kit.Among(mode, "reviewing", "committing", "planning") && k >= 40 || mode == "pushing" && k >= 28 || mode == "watching checks" && k >= 38 || mode == "calling" && k >= 40
+	asleep, sits, cheers := mode == "sleeping", mode == names.WaitingForYou || mode == "watching checks", mode == "cheering"
 	// he breathes and taps a foot
-	waits := kit.Among(mode, "receiving", "working", "plumbing", "checking", "waiting", names.WaitingForAgents, "git", "searching code", "searching the web", "building")
+	waits := kit.Among(mode, names.NeedsAnswer, "receiving", "working", "plumbing", "checking", "reviewing", "committing", "pushing", "calling", "planning", "waiting", names.WaitingForAgents, "git", "searching code", "searching the web", "building")
 	lift := kit.Btoi(walk%2 != 0 || (ghost || waits) && k%24 < 12) // he bobs as he walks; a ghost floats
 	if cheers {                                                    // he jumps
 		lift = 0
@@ -120,7 +120,7 @@ func (p Pose) Draw() picture {
 			lift = []int{0, 1, 3, 4, 4, 3, 1, 0}[k%12]
 		}
 	}
-	hops := mood == "hop" && k < 16 || mode == "ticking" && 24 <= k && k < 40
+	hops := mood == "hop" && k < 16 || mode == names.StillNeedsAnswer && k%24 < 16 || mode == "ticking" && 24 <= k && k < 40
 	if hops {
 		lift = []int{0, 1, 3, 3, 3, 2, 1, 0}[k%8]
 	}

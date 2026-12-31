@@ -11,6 +11,7 @@ import (
 	"github.com/RenTheProgrammer/shellevision/internal/clawd"
 	"github.com/RenTheProgrammer/shellevision/internal/clock"
 	"github.com/RenTheProgrammer/shellevision/internal/kit"
+	names "github.com/RenTheProgrammer/shellevision/internal/phase"
 	"github.com/RenTheProgrammer/shellevision/internal/terminal"
 	"github.com/RenTheProgrammer/shellevision/internal/testkit"
 	"github.com/RenTheProgrammer/shellevision/internal/transcript"
@@ -333,5 +334,22 @@ func TestHeaderAsksToReopen(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestWavesAFlagWhenItNeedsAnAnswer(t *testing.T) {
+	testkit.At(t, testkit.TestNow)
+	for _, c := range []struct {
+		state string
+		age   float64
+		scene string
+	}{{"waiting", 5, names.NeedsAnswer}, {"waiting", 70, names.StillNeedsAnswer}, {"waiting", 9000, names.StillNeedsAnswer}, {"idle", 5, names.WaitingForYou}, {"idle", 9000, "sleeping"}} {
+		a, o := mainSession(c.state, testkit.Typed(testkit.TestNow-9999, "x"), testkit.Used(testkit.TestNow-c.age, "Read", nil)), testOptions(pixels())
+		card(a, 60, testkit.TestNow, 0, o, 0)
+		var drawn []string
+		for key := range o.Sprites.known {
+			drawn = append(drawn, key.Mode)
+		}
+		testkit.Equal(t, fmt.Sprint(c.state, c.age), fmt.Sprint(drawn), fmt.Sprint([]string{c.scene}))
 	}
 }
