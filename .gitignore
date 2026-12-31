@@ -1,2 +1,4 @@
+/agent-watch
+*.test
 __pycache__/
 *.pyc

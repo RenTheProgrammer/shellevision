@@ -1,0 +1,57 @@
+agent-watch: a live, read-only dashboard of Claude Code subagents and their main session, for any project that uses them.
+
+Reads ~/.claude/projects/<project>/<session>/subagents/agent-*.jsonl (+ .meta.json)
+and shows each agent's goal, progress (from its to-do list), current work and status.
+Nothing is ever written.
+
+  agent-watch               watch the project of the current directory
+  agent-watch --all         every project
+  agent-watch --done        idle and finished agents too (default: only running ones)
+  agent-watch --split       open itself in a kitty split (kitty remote control): on the right, or at the
+                            bottom when the window is narrow; it moves along when the window is resized.
+                            The pane follows the Claude session of the window it was opened from: when that
+                            session ends it says so, and when another one starts there it shows that project.
+                            In another terminal, run agent-watch in a pane yourself
+  agent-watch --once        print one frame and exit (no animation)
+  agent-watch --hours 6     how far back to look (default 3)
+  agent-watch --no-main     no card for the main session, the one you talk to (--main: show it even if a config file
+                            doesn't). It shows your last prompt and what is done about it, and says when it waits for you
+  agent-watch --no-big      no double-height header (kitty text sizing)
+  agent-watch --no-clawd    no animated Clawd in the running cards (--clawd: show him even if a config file doesn't)
+  agent-watch --clawd-size large     the three-row Clawd (default: small, two rows); a hat adds a row
+  agent-watch --clawd-style pixel    Clawd as a real picture with a scene for each activity, such as a treadmill
+                                     for running tests. He also cheers or falls when tests pass or fail, appears
+                                     by a spell of the main session (without its card he drops in or hatches), ticks a box when a to-do is done, waves when he is
+                                     done (and a neighbour waves back) and sleeps when idle (idle agents: --done).
+                                     He gets tired after an hour, and hats follow the season. In terminals with kitty's graphics protocol. Elsewhere, in tmux and with --once he stays text (the default)
+  agent-watch --no-accessories       no hats and glasses (--accessories: show them even if a config file doesn't)
+  agent-watch --clawd-color teal     Clawd's colour: RRGGBB (or '#RRGGBB', quoted because of the #), accent (each
+                                     card's own colour) or orange (default), coral, pink, purple, blue, teal,
+                                     green, yellow, white. AGENT_WATCH_CLAWD_COLOR sets the default.
+
+Keys: a switches between running agents only and all agents, q or Esc quits.
+
+Config files, both optional: ~/.config/agent-watch.toml (or $XDG_CONFIG_HOME/agent-watch.toml) for every project, and
+.agent-watch.toml in the current directory or its nearest parent that has one. Precedence: flags, then
+AGENT_WATCH_CLAWD_COLOR, then the project file, then the global file, then the defaults. Unknown keys are ignored.
+
+  hours = 3
+  main = true               # false: --no-main
+  clawd = true              # false: --no-clawd
+  clawd_size = "small"      # small | large
+  clawd_style = "text"      # text | pixel
+  clawd_color = "orange"    # a name, hex or accent
+  accessories = true        # hats and glasses; false: --no-accessories
+  rare_rate = 0.04          # the chance that a Clawd is rare, 0 to 1
+
+  [types.backend-developer]         # an agent type; without colors, its name picks them
+  colors = ["#34D3BE", "#3B82F6"]   # gradient start and end, or one colour
+  label = "backend"                 # shown instead of the type's name
+
+  [tests]
+  extra_commands = ["make check", "just test"]   # substrings or regexes of commands that also run tests
+
+Every agent type has its own kind of Clawd, and every agent its own eyes, arms, legs and maybe something to carry (in the text style).
+About one in three wears a hat, and one in three glasses.
+A few are rare, which their card says: shiny (gold, about 7 in 10 rares), cosmic (a sparkling rainbow, 2 in 10) or
+ghost (faint, 1 in 10). All of it follows from the type's name and the agent's id, so an agent always looks the same.

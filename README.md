@@ -2,7 +2,18 @@
 
 A live, read-only terminal dashboard of Claude Code subagents: each agent's goal, progress, current work and status, with a Clawd that acts out what it is doing.
 
-One Python file, standard library only.
+One program file, for Linux and macOS.
+
+## Install
+
+With [Go](https://go.dev/dl/) 1.26 or newer:
+
+```sh
+git clone https://github.com/RenTheProgrammer/agent-watch && cd agent-watch
+go build        # makes ./agent-watch
+```
+
+The result needs nothing else, so it can be copied to any machine with the same system. For another one: `GOOS=darwin GOARCH=arm64 go build`.
 
 ## Run
 
@@ -18,9 +29,7 @@ The card on top is the main session, the one you talk to: your last prompt, what
 
 The cards adapt to the pane: side by side when it is wide, and shorter when they would not all fit, down to one line each.
 
-In Claude Code, `/agent-watch` opens the split. That skill runs `~/.claude/bin/agent-watch`, which is a symlink to the file here.
-
-Open panes keep running the code they started with: after a change, quit with `q` and reopen.
+Open panes keep running the program they started with: after a new build, quit with `q` and reopen.
 
 ## Pixel style
 
@@ -29,8 +38,20 @@ Clawd has a scene for each activity: running tests, writing code or tests, check
 ## Test
 
 ```sh
-python3 -B tests/test_agent_watch.py            # everything
-python3 -B tests/test_agent_watch.py Reactions  # one class
+go test .
 ```
 
-`python3 -m unittest` on the file doesn't work.
+agent-watch was first written in Python. That version is in `python/`, for reference. `testdata/golden.json.gz` records what it does with made-up transcripts, and the tests check that this one does exactly the same. After changing on purpose what the dashboard draws, record the new results with `go test -run 'Golden(Art|Frames)' . -update`, and check the change by eye.
+
+## Files
+
+| File | What |
+|---|---|
+| `main.go`, `terminal.go` | arguments, the main loop, keys and window size |
+| `config.go` | settings and config files |
+| `discover.go`, `agent.go` | finding and reading transcripts |
+| `commands.go` | what a shell command is for, and test results |
+| `cards.go` | cards, header and layout |
+| `clawd.go`, `look.go` | Clawd as text, and what he looks like |
+| `art.go`, `sprites.go` | the pixel style: drawings, reactions, and images in the terminal |
+| `kitty.go` | opening, following and moving a kitty split |
