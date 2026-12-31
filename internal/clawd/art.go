@@ -60,7 +60,9 @@ type move func(x, y int) (int, int)
 func motion(phase string, k, y int) (him, hat move) {
 	same := func(m move) (move, move) { return m, m }
 	switch {
-	case phase == "waving" && k >= 24: // turns round and leaves
+	case phase == "stuck":
+		return same(func(x, yy int) (int, int) { return x + butting[k%len(butting)], yy })
+	case kit.Among(phase, "waving", "handing over") && k >= 24: // turns round and leaves
 		return same(func(x, yy int) (int, int) { return 25 - x - (k-24)*24/22, yy })
 	case phase == "dropping in" && k < 16:
 		up := 0
@@ -103,14 +105,14 @@ func (p Pose) Draw() picture {
 	switch {
 	case runs:
 		walk = k % 4
-	case Walks(mode) || mode == "waving" && k >= 24:
+	case Walks(mode) || kit.Among(mode, "waving", "handing over") && k >= 24:
 		walk = k / 3 % 4
 	}
-	happy := kit.Among(mode, "cheering", "waving", "greeting") || kit.Among(mode, "ticking", "hatching", "dropping in") && k >= 24 ||
-		kit.Among(mode, "casting", "appearing") && k >= 40 || mode == "plumbing" && k >= 34
+	happy := kit.Among(mode, "cheering", "waving", "greeting", "handing over") || kit.Among(mode, "ticking", "hatching", "dropping in") && k >= 24 ||
+		kit.Among(mode, "casting", "appearing", "receiving") && k >= 40 || mode == "plumbing" && k >= 34
 	asleep, sits, cheers := mode == "sleeping", mode == names.WaitingForYou, mode == "cheering"
 	// he breathes and taps a foot
-	waits := kit.Among(mode, "working", "plumbing", "checking", "waiting", names.WaitingForAgents, "git", "searching code", "searching the web", "building")
+	waits := kit.Among(mode, "receiving", "working", "plumbing", "checking", "waiting", names.WaitingForAgents, "git", "searching code", "searching the web", "building")
 	lift := kit.Btoi(walk%2 != 0 || (ghost || waits) && k%24 < 12) // he bobs as he walks; a ghost floats
 	if cheers {                                                    // he jumps
 		lift = 0
@@ -179,7 +181,7 @@ func (p Pose) Draw() picture {
 	scene := scenery(mode, k, y)
 	switch {
 	case cheers:
-	case mode == "greeting" || mode == "waving" && k < 24:
+	case mode == "greeting" || mode == "waving" && k < 24 || mode == "handing over" && 18 <= k && k < 24:
 		him.body(21, y+2, 2, 3, -0.14)
 		him.body(22+k/3%2*2, y-2, 2, 4, -0.05)
 		him.body(22, y+1, 3, 2, -0.1)

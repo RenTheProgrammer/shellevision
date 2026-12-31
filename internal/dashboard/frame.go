@@ -161,6 +161,9 @@ func (v View) Frame(width, height, tick int) []string {
 	slices.SortStableFunc(sessions, func(a, b *transcript.Agent) int {
 		return cmp.Or(cmp.Compare(kit.Btoi(a.Status(now) != "running"), kit.Btoi(b.Status(now) != "running")), cmp.Compare(b.LastSeen, a.LastSeen))
 	})
+	if opts.drawsPixels() {
+		opts.Sprites.relate(sessions, agents)
+	}
 	type place struct {
 		*transcript.Agent
 		group int

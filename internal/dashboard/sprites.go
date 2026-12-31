@@ -51,12 +51,13 @@ type Sprites struct {
 		what  event
 		begun float64
 	}
-	summoned map[string]string // agent id -> the id of the main session whose card is shown too
-	casting  map[string]int    // session id -> the art frame of his spell
-	greeter  string            // the id of who waves back at one who leaves, and his art frame
-	greets   int
-	pending  []string
-	packer   *zlib.Writer // kept, because setting one up is most of the work
+	summoned  map[string]string // agent id -> the id of the main session whose card is shown too
+	casting   map[string]int    // session id -> the art frame of his spell
+	receiving map[string]int    // the same, of the report he gets
+	greeter   string            // the id of who waves back at one who leaves, and his art frame
+	greets    int
+	pending   []string
+	packer    *zlib.Writer // kept, because setting one up is most of the work
 }
 
 // NewSprites starts with an empty screen.
@@ -75,6 +76,9 @@ func (s *Sprites) act(a *transcript.Agent, now float64) *act {
 	if k, casts := s.casting[a.ID]; casts {
 		return &act{"casting", k}
 	}
+	if k, gets := s.receiving[a.ID]; gets {
+		return &act{"receiving", k}
+	}
 	status := a.Status(now)
 	if status == "idle" {
 		return &act{"sleeping", -1}
@@ -86,7 +90,11 @@ func (s *Sprites) act(a *transcript.Agent, now float64) *act {
 		}
 	}
 	if status == "done" {
-		add(event{"waving", a.LastSeen})
+		goodbye := "waving"
+		if s.summoned[a.ID] != "" {
+			goodbye = "handing over"
+		}
+		add(event{goodbye, a.LastSeen})
 	} else {
 		if a.Started != 0 && !a.Main { // a session's next turn is no arrival
 			entrance := []string{"dropping in", "hatching"}[kit.Digest("arrival", a.ID)%2]
@@ -97,6 +105,9 @@ func (s *Sprites) act(a *transcript.Agent, now float64) *act {
 		}
 		if a.Ticked != 0 {
 			add(event{"ticking", a.Ticked})
+		}
+		if a.Stuck != 0 { // before a failed test, which may be the reason
+			add(event{"stuck", a.Stuck})
 		}
 		if a.Verdict != nil {
 			scene := "falling"
@@ -126,15 +137,26 @@ func (s *Sprites) act(a *transcript.Agent, now float64) *act {
 	return nil
 }
 
-// meet lets agents react to each other. While someone waves goodbye, the nearest running agent below him waves back.
-// And a main session casts the spell that its new agents appear by.
-func (s *Sprites) meet(shown []*transcript.Agent, now float64) {
-	s.greeter, s.casting, s.summoned = "", map[string]int{}, map[string]string{}
-	for _, main := range shown {
-		for _, a := range shown {
-			if main.Main && strings.Contains(a.Path, "/"+main.ID+"/") {
+// relate finds out which agents belong to a main session that has a card, also of those that are not shown any more.
+func (s *Sprites) relate(sessions, agents []*transcript.Agent) {
+	s.summoned = map[string]string{}
+	for _, main := range sessions {
+		for _, a := range agents {
+			if strings.Contains(a.Path, "/"+main.ID+"/") {
 				s.summoned[a.ID] = main.ID
 			}
+		}
+	}
+}
+
+// meet lets agents react to each other. While someone waves goodbye, the nearest running agent below him waves back.
+// And a main session casts the spell that its new agents appear by, and gets the reports of those that are done.
+func (s *Sprites) meet(shown []*transcript.Agent, now float64) {
+	s.greeter, s.casting, s.receiving = "", map[string]int{}, map[string]int{}
+	newest := func(of map[string]int, a *transcript.Agent, k int) { // of several, the newest counts
+		owner := s.summoned[a.ID]
+		if was, busy := of[owner]; !busy || k < was {
+			of[owner] = k
 		}
 	}
 	for i, a := range shown {
@@ -142,7 +164,7 @@ func (s *Sprites) meet(shown []*transcript.Agent, now float64) {
 		if does == nil {
 			continue
 		}
-		if does.scene == "waving" && does.k < 24 {
+		if kit.Among(does.scene, "waving", "handing over") && does.k < 24 {
 			s.greeter = ""
 			for _, below := range shown[i+1:] {
 				if below.Status(now) == "running" {
@@ -151,11 +173,11 @@ func (s *Sprites) meet(shown []*transcript.Agent, now float64) {
 				}
 			}
 		}
-		if does.scene == "appearing" { // of several, the newest counts
-			owner := s.summoned[a.ID]
-			if k, casts := s.casting[owner]; !casts || does.k < k {
-				s.casting[owner] = does.k
-			}
+		switch does.scene {
+		case "appearing":
+			newest(s.casting, a, does.k)
+		case "handing over":
+			newest(s.receiving, a, does.k)
 		}
 	}
 }

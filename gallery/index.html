@@ -101,11 +101,14 @@ const SCENES = [
 const REACTIONS = [
   ["casting", "Casting the spell", "The main session starts a subagent"],
   ["appearing", "Appearing from light", "That subagent arrives, at the same moment"],
+  ["handing over", "Handing over", "A subagent is done and sends up its report"],
+  ["receiving", "Reading the report", "The main session gets it, at the same moment"],
+  ["stuck", "Stuck", "The same thing fails again, or three things in a row"],
   ["dropping in", "Dropping in", "An arrival when the main session has no card"],
   ["hatching", "Hatching", "The other arrival without a main session card"],
   ["cheering", "Cheering", "Tests passed"], ["falling", "Falling", "Tests failed"],
   ["ticking", "Ticking a box", "A to-do is done"],
-  ["waving", "Waving goodbye", "The agent is done"], ["greeting", "Waving back", "A neighbour above is leaving"]];
+  ["waving", "Waving goodbye", "The agent is done, and the main session has no card"], ["greeting", "Waving back", "A neighbour above is leaving"]];
 const MOODS = [
   ["working", "Tired", "After an hour of work", "tired"], ["reading", "Hop", "A random moment, about every 90 seconds", "hop"],
   ["checking", "Sneeze", "A random moment, about every 90 seconds", "sneeze"], ["searching code", "Glance and wink", "A random moment, about every 90 seconds", "glance"]];

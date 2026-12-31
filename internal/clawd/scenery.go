@@ -113,6 +113,12 @@ func scenery(phase string, k, y int) *canvas {
 		c.casting(k)
 	case "appearing":
 		c.appearing(k)
+	case "handing over":
+		c.handingOver(k)
+	case "receiving":
+		c.receiving(k)
+	case "stuck":
+		c.wall(k)
 	case "dropping in": // dust where he lands
 		if 10 <= k && k < 20 {
 			puff := (k - 10) / 2
@@ -345,6 +351,80 @@ func (c *canvas) casting(k int) {
 		for _, i := range []int{-2, 2} {
 			c.dot(29+i, tip+i, gold)
 			c.dot(29+i, tip-i, gold)
+		}
+	}
+}
+
+// scroll draws a rolled-up report, its middle at (x, y).
+func (c *canvas) scroll(x, y int) {
+	c.rect(x-3, y-1, 7, 3, paper)
+	c.rect(x-4, y-1, 1, 3, wood)
+	c.rect(x+4, y-1, 1, 3, wood)
+	c.rect(x, y-1, 1, 3, redCloth)
+}
+
+// handingOver is how an agent ends when its main session is there: he sends up his report, waves and leaves.
+func (c *canvas) handingOver(k int) {
+	switch {
+	case k < 8: // he shows it
+		c.reach(9 - k/3)
+		c.scroll(28, c.hand-1)
+	case k < 18: // off it goes
+		c.reach(5)
+		y := 5 - (k-8)*(k-8)/6
+		c.scroll(28, y)
+		for i := range 4 {
+			c.dot(27+i*7%4, y+3+(i*3+k)%6, []ansi.RGB{gold, pale}[i%2])
+		}
+	}
+}
+
+// receiving is the main session's side of it: the report comes down, and he reads it.
+func (c *canvas) receiving(k int) {
+	switch {
+	case k < 12: // he sees it coming
+		c.reach(11 - k/4)
+	case k < 20:
+		c.reach(9)
+		c.scroll(29, min(9, -3+(k-12)*2))
+	default: // it opens
+		c.reach(9)
+		open := min(12, (k-20)*2)
+		c.rect(25, 6, 10, open+2, paper)
+		c.rect(24, 5, 12, 1, wood)
+		c.rect(24, 7+open, 12, 1, wood)
+		for n := range min(4, open/3) { // his eyes follow the lines
+			c.rect(27, 8+n*3, []int{6, 5, 6, 4}[n], 1, ansi.RGB{176, 172, 162})
+		}
+		if k >= 38 { // well done
+			for _, p := range []point{{29, 13}, {30, 14}, {31, 13}, {32, 12}, {33, 11}} {
+				c.rect(p.x, p.y, 1, 2, ansi.RGB{36, 150, 92})
+			}
+		}
+	}
+}
+
+// butting is when his head is where, against the wall: a swing back, and forward.
+var butting = []int{0, -1, -2, -2, 0, 4, 4, 3, 1, 0, 0, 0}
+
+// wall is what he runs into when he is stuck. It gets a crack, but it holds.
+func (c *canvas) wall(k int) {
+	c.rect(27, ArtTop, 8, ArtH-ArtTop, ansi.RGB{176, 170, 160})
+	for row := range 8 {
+		for x := 27 - row%2*2; x < 35; x += 4 {
+			for i := max(27, x); i < min(35, x+3); i++ {
+				c.rect(i, ArtTop+row*3, 1, 2, []ansi.RGB{{196, 92, 66}, {178, 78, 56}, {208, 108, 78}}[(row*2+x)%3])
+			}
+		}
+	}
+	for n, p := range []point{{27, 11}, {28, 12}, {28, 13}, {29, 10}, {29, 14}, {30, 15}, {30, 9}, {31, 16}} {
+		if n < k/12*2+kit.Btoi(k%12 >= 5)*2 {
+			c.dot(p.x, p.y, ansi.RGB{70, 40, 34})
+		}
+	}
+	if since := k%12 - 5; since >= 0 && since < 4 { // stars
+		for _, p := range []point{{-1, -2}, {-2, 0}, {-1, 2}, {0, -3}} {
+			c.dot(25+p.x*(since+1)/2, 9+p.y*(since+1)/2, gold)
 		}
 	}
 }

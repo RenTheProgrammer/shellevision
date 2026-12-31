@@ -89,6 +89,9 @@ func lineCard(a *transcript.Agent, width int, now float64, tick int, opts *Setti
 	case "done":
 		sign, colour = "✓", ansi.Green
 	}
+	if st == "running" && a.Stuck != 0 {
+		sign, colour = "✗", ansi.Amber
+	}
 	since, action := "", ""
 	if a.LastSeen != 0 {
 		since = ansi.Ago(now - a.LastSeen)
@@ -127,6 +130,9 @@ func card(a *transcript.Agent, width int, now float64, tick int, opts *Settings,
 		badge = ansi.Foreground(ansi.Amber) + "◌ " + names.WaitingForYou + ansi.Reset
 	}
 	space := max(14, ansi.VisibleLen(badge)+2)
+	if st == "running" && a.Stuck != 0 {
+		badge = ansi.Foreground(ansi.Amber) + "✗ stuck" + ansi.Reset
+	}
 	if inner < 34 { // only its sign
 		badge = signOnly.FindString(badge) + ansi.Reset
 		space = 3

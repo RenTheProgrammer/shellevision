@@ -42,16 +42,20 @@ type Options struct {
 	ClawdColor  *ansi.RGB // nil: each card's accent colour
 	Accessories bool      // hats and glasses
 	RareRate    float64
-	UpdateCheck bool   // look for a newer release once a day
-	ForceRare   string // a tier, for previews
+	Notify      []string // what to send notifications about, of NotifyKinds
+	UpdateCheck bool     // look for a newer release once a day
+	ForceRare   string   // a tier, for previews
 	Types       map[string]TypeConf
 	ExtraTests  []string // more commands that run tests
 }
 
+// NotifyKinds are what there can be notifications about.
+var NotifyKinds = []string{"waiting", "stuck", "done"}
+
 // Defaults are the options without any config file or flag.
 func Defaults() Options {
 	c := ansi.Orange
-	return Options{Hours: 3, Main: true, Clawd: true, ClawdSize: "small", ClawdStyle: "text", ClawdColor: &c, Accessories: true, RareRate: 0.04, UpdateCheck: true}
+	return Options{Hours: 3, Main: true, Clawd: true, ClawdSize: "small", ClawdStyle: "text", ClawdColor: &c, Accessories: true, RareRate: 0.04, UpdateCheck: true, Notify: NotifyKinds}
 }
 
 var hexColour = regexp.MustCompile(`\A#?([0-9a-f]{6})\z`)
@@ -122,6 +126,22 @@ var Settings = []setting{
 		return func(o *Options) { o.ClawdColor = c }, ok && err == nil
 	}},
 	{"accessories", yesNo(func(o *Options, b bool) { o.Accessories = b })},
+	{"notify", func(v any) (func(*Options), bool) { // true, false, or a list
+		var kinds []string
+		if all, ok := v.(bool); ok {
+			if all {
+				kinds = NotifyKinds
+			}
+			return func(o *Options) { o.Notify = kinds }, true
+		}
+		list, ok := v.([]any)
+		for _, item := range list {
+			kind, _ := item.(string)
+			ok = ok && slices.Contains(NotifyKinds, kind)
+			kinds = append(kinds, kind)
+		}
+		return func(o *Options) { o.Notify = kinds }, ok
+	}},
 	{"update_check", yesNo(func(o *Options, b bool) { o.UpdateCheck = b })},
 	{"rare_rate", number(0, 1, func(o *Options, n float64) { o.RareRate = n })},
 }

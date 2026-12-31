@@ -15,6 +15,7 @@ import (
 	"github.com/RenTheProgrammer/shellevision/internal/dashboard"
 	"github.com/RenTheProgrammer/shellevision/internal/kit"
 	"github.com/RenTheProgrammer/shellevision/internal/mux"
+	"github.com/RenTheProgrammer/shellevision/internal/notify"
 	"github.com/RenTheProgrammer/shellevision/internal/terminal"
 	"github.com/RenTheProgrammer/shellevision/internal/transcript"
 	"github.com/RenTheProgrammer/shellevision/internal/update"
@@ -113,15 +114,17 @@ func (d *program) watch() error {
 		}()
 	}
 	interval := time.Duration(d.args.interval * float64(time.Second))
+	watcher := notify.NewWatcher(d.opts.Notify)
 	lastScan, lastRead := 0.0, 0.0
 	for tick := 0; ; tick++ {
-		now := clock.Now()
+		now, news := clock.Now(), false
 		if d.follower != nil && d.follower.Poll(now) {
 			d.project = d.follower.Project()
 			clear(d.agents)
 			if err := d.open(d.opts.ShowAll); err != nil {
 				return err
 			}
+			watcher = notify.NewWatcher(d.opts.Notify)
 			lastScan, lastRead = 0, 0
 		}
 		if now-lastScan > 3 {
@@ -131,6 +134,7 @@ func (d *program) watch() error {
 		if now-lastRead > 1 {
 			d.read()
 			lastRead = now
+			news = true
 		}
 		w, h := terminal.PaneSize()
 		if placer != nil {
@@ -161,6 +165,11 @@ func (d *program) watch() error {
 		_, err := out.WriteString("\x1b[?2026h\x1b[H" + strings.Join(lines, "\x1b[K\n") + "\x1b[K\x1b[J" + graphics + "\x1b[?2026l")
 		if err != nil {
 			return nil // the terminal is gone
+		}
+		if news { // once it is drawn, because that also finds out who still has agents at work
+			for _, m := range watcher.News(v.Agents, v.Sessions, now) {
+				notify.Send(out, m, mux.KittyTitle())
+			}
 		}
 		parts := 1
 		if images != nil && len(images.Live) > 0 {

@@ -21,13 +21,17 @@ It never changes them. The one thing it writes is a note in your cache folder of
   agent-watch --clawd-size large     the three-row Clawd (default: small, two rows); a hat adds a row
   agent-watch --clawd-style pixel    Clawd as a real picture with a scene for each activity, such as a treadmill
                                      for running tests. He also cheers or falls when tests pass or fail, appears
-                                     by a spell of the main session (without its card he drops in or hatches), ticks a box when a to-do is done, waves when he is
+                                     by a spell of the main session (without its card he drops in or hatches), ticks a box when a to-do is done, runs into
+                                     a wall when he is stuck, hands over his report and waves when he is
                                      done (and a neighbour waves back) and sleeps when idle (idle agents: --done).
                                      He gets tired after an hour, and hats follow the season. In terminals with kitty's graphics protocol. Elsewhere, in tmux and with --once he stays text (the default)
   agent-watch --no-accessories       no hats and glasses (--accessories: show them even if a config file doesn't)
   agent-watch --clawd-color teal     Clawd's colour: RRGGBB (or '#RRGGBB', quoted because of the #), accent (each
                                      card's own colour) or orange (default), coral, pink, purple, blue, teal,
                                      green, yellow, white. AGENT_WATCH_CLAWD_COLOR sets the default.
+  agent-watch --no-notify            no notifications. They come when Claude needs an answer or is done after a minute or more,
+                                     when an agent keeps failing at something, and when agents are done. In kitty only
+                                     while the pane can't be seen (--notify: send them even if a config file doesn't)
   agent-watch --version              which version this is
   agent-watch --check-update         whether there is a newer one, and how to get it
   agent-watch --no-update-check      don't look for a newer release (once a day, on GitHub; the header tells when there is one).
@@ -46,6 +50,7 @@ AGENT_WATCH_CLAWD_COLOR, then the project file, then the global file, then the d
   clawd_style = "text"      # text | pixel
   clawd_color = "orange"    # a name, hex or accent
   accessories = true        # hats and glasses; false: --no-accessories
+  notify = true             # or false, or some of ["waiting", "stuck", "done"]
   update_check = true       # false: --no-update-check
   rare_rate = 0.04          # the chance that a Clawd is rare, 0 to 1
 

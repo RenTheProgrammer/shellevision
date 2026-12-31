@@ -10,7 +10,7 @@ import (
 
 func TestEveryPictureFits(t *testing.T) {
 	scenes := []string{"running tests", "writing code", "writing tests", "checking", "reading", "starting", "working", "plumbing", "searching the web", "searching code", "git", "building", "waiting", names.WaitingForYou, names.WaitingForAgents,
-		"cheering", "falling", "waving", "greeting", "dropping in", "hatching", "casting", "appearing", "ticking", "sleeping"}
+		"cheering", "falling", "waving", "greeting", "dropping in", "hatching", "casting", "appearing", "handing over", "receiving", "stuck", "ticking", "sleeping"}
 	hatNames, glassNames := []string{"", "santa", "witch"}, []string{""}
 	for _, h := range Hats {
 		hatNames = append(hatNames, h.name)
