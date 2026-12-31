@@ -246,13 +246,13 @@ func (c *canvas) footprints(k int) {
 			}
 		}
 	}
-	print := ansi.RGB{176, 150, 116}
+	soil := ansi.RGB{176, 150, 116}
 	for n := range 8 {
 		at := n*6 - k/2 + 6
 		row := 19 + n%2*2
 		for i := range 2 {
 			if at+i >= 23 && at+i < 36 {
-				c.dot(at+i, row, print)
+				c.dot(at+i, row, soil)
 			}
 		}
 		if near := at - x; near >= -4 && near <= 4 { // under the glass it is large
@@ -312,5 +312,96 @@ func (c *canvas) television(k, y int) {
 	}
 	if age := k % 12; k < 38 && age < 6 { // one flies to his mouth
 		c.dot(22-age, y+1+[]int{0, -1, -1, 1, 3, 5}[age], pale)
+	}
+}
+
+// cloud is a deployment: he hoists two containers up into it.
+func (c *canvas) cloud(k int) {
+	trip, since := k/18, k%18
+	c.reach(12)
+	if k < 36 {
+		c.reach(9 + []int{0, 1, 2, 3, 4, 2}[k%6]) // he pulls, hand over hand
+		y := 17 - max(0, since-2)
+		colour := []ansi.RGB{{52, 120, 220}, {226, 110, 50}}[trip]
+		for yy := 6; yy < y; yy++ {
+			c.dot(31, yy, bright)
+		}
+		c.rect(27, y, 9, 5, colour)
+		for x := 28; x < 36; x += 2 { // corrugated
+			c.rect(x, y+1, 1, 3, ansi.Lerp(colour, ansi.Black, 0.3))
+		}
+		for i := range c.hand - 5 { // his end of the rope
+			c.dot(24+kit.Btoi(i < 2), 5+i, bright)
+		}
+	}
+	for y, r := range [][2]int{{29, 3}, {27, 7}, {26, 8}, {24, 11}, {24, 12}, {24, 12}, {25, 10}} {
+		colour := ansi.RGB{236, 242, 250}
+		if y > 4 {
+			colour = ansi.RGB{188, 204, 226}
+		}
+		c.rect(r[0], y-1, r[1], 1, colour)
+	}
+	if k >= 36 { // it is live
+		for _, p := range []point{{27, 2}, {28, 3}, {29, 4}, {30, 3}, {31, 2}, {32, 1}} {
+			c.rect(p.x, p.y-1, 1, 2, inkGreen)
+		}
+		for n, p := range []point{{26, 8}, {30, 9}, {34, 8}} {
+			if (k/2+n)%3 != 0 {
+				c.rect(p.x, p.y, 1, 2, gold)
+			}
+		}
+	}
+}
+
+// circuit is a device that gets its program over a cable, and comes to life.
+func (c *canvas) circuit(k int) {
+	c.rect(26, 17, 10, 1, wood)
+	c.rect(27, 18, 1, 4, darkWood)
+	c.rect(34, 18, 1, 4, darkWood)
+	c.rect(28, 4, 8, 13, ansi.RGB{30, 120, 84})
+	c.rect(28, 4, 8, 1, ansi.RGB{70, 170, 124})
+	c.rect(29, 16, 6, 1, gold)
+	for y := 7; y < 12; y += 2 { // the chip's pins
+		c.dot(29, y, silver)
+		c.dot(35, y, silver)
+	}
+	c.rect(30, 6, 5, 7, ansi.RGB{26, 28, 36})
+	c.rect(29, 14, 6, 1, ansi.RGB{18, 70, 50})
+	c.reach(12)
+	plugged := min(2, k/3)
+	c.rect(24+plugged, 12, 2, 2, silver)
+	c.rect(24, 12, plugged, 2, steel)
+	for y := 14; y < 22; y++ { // the cable
+		c.dot(24, y, bright)
+	}
+	c.rect(25, 21, 1, 1, bright)
+	if k < 8 {
+		return
+	}
+	if k < 38 {
+		for n := range 3 { // the program runs up it
+			if at := (k + n*4) % 12; at < 8 {
+				c.dot(24, 21-at, ansi.Green)
+			}
+		}
+		c.rect(29, 14, min(6, (k-8)/5+1), 1, ansi.Green)
+		if k%4 < 2 {
+			c.dot(29, 5, ansi.Amber)
+		}
+		return
+	}
+	c.rect(29, 14, 6, 1, ansi.Green)
+	c.dot(29, 5, ansi.Green)
+	if k%8 != 7 { // it opens its eyes, and smiles
+		c.rect(31, 7, 1, 2, ansi.Green)
+		c.rect(33, 7, 1, 2, ansi.Green)
+	}
+	for _, p := range []point{{30, 10}, {31, 11}, {32, 11}, {33, 11}, {34, 10}} {
+		c.dot(p.x, p.y, ansi.Green)
+	}
+	for i := range 3 { // and says hello
+		if (k/2+i)%3 != 0 {
+			c.dot(29+i*3, 2-i%2, gold)
+		}
 	}
 }

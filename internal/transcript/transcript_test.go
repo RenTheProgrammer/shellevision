@@ -209,3 +209,23 @@ func TestScenesOfTheirOwn(t *testing.T) {
 		testkit.Equal(t, c.kind+" "+c.line, a.Scene(nil), c.scene)
 	}
 }
+
+func TestDeployments(t *testing.T) {
+	for scene, commands := range map[string][]string{
+		"deploying": {"terraform -chdir=infra apply -auto-approve", "cdk deploy --all", "npx cdk deploy", "npm run build && vercel deploy --prod", "vercel --prod", "kubectl apply -f k8s/", "kubectl -n web rollout status deploy/api",
+			"helm upgrade --install api ./chart", "gcloud run deploy api --source .", "aws s3 sync dist s3://bucket", "aws lambda update-function-code --function-name x", "docker push a/b:1", "npm run deploy", "./scripts/deploy.sh prod", "bash scripts/deploy-api.sh", "make deploy", "fly deploy"},
+		"flashing a device": {"esptool.py --port /dev/ttyUSB0 write_flash 0x0 a.bin", "python -m esptool write_flash 0x0 a.bin", "arduino-cli upload -p /dev/ttyACM0 .", "pio run -t upload", "idf.py -p /dev/ttyUSB0 flash monitor", "west flash", "avrdude -p m328p -U flash:w:a.hex",
+			"cargo flash --chip x", "make flash", "adb install app.apk", "cargo build && probe-rs download a.elf"},
+		"building":       {"cargo build", "make all", "make download", "docker build ."},
+		"working":        {"terraform plan", "terraform destroy", "aws s3 cp s3://bucket/a .", "kubectl get pods", "aws s3 ls", "adb logcat", "arduino-cli board list", "esptool.py chip_id"},
+		"reading":        {"cat deploy.sh", "ls deploy"},
+		"git":            {"git checkout deploy", "git diff -- deploy.sh"},
+		"committing":     {"git commit -m 'make flash; cdk deploy'"},
+		"searching code": {"rg 'terraform apply'", "grep -rn deploy ."},
+	} {
+		for _, command := range commands {
+			testkit.Equal(t, command, commandActivity(command, "working"), scene)
+		}
+	}
+	testkit.Equal(t, "described as a build", commandActivity("cdk deploy", "checking"), "deploying")
+}
