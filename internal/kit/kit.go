@@ -83,7 +83,7 @@ func NewCache[K comparable, V any](limit int) *Cache[K, V] {
 }
 
 // Get gives the result for a key, made on the first request.
-func (c *Cache[K, V]) Get(key K, make func() V) V {
+func (c *Cache[K, V]) Get(key K, work func() V) V {
 	c.Lock()
 	defer c.Unlock()
 	v, ok := c.m[key]
@@ -91,7 +91,7 @@ func (c *Cache[K, V]) Get(key K, make func() V) V {
 		if len(c.m) >= c.limit {
 			clear(c.m)
 		}
-		v = make()
+		v = work()
 		c.m[key] = v
 	}
 	return v

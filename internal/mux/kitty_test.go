@@ -81,8 +81,7 @@ func TestSplitWithoutKitty(t *testing.T) {
 	err := Split(nil, "")
 	testkit.Contains(t, err.Error(), "neither kitty nor tmux")
 	testkit.Lacks(t, err.Error(), "listen_on")
-	var f kit.Failure
-	if !errors.As(err, &f) {
+	if _, ok := errors.AsType[kit.Failure](err); !ok {
 		t.Error("not for the user")
 	}
 }

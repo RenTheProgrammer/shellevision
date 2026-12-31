@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -39,9 +40,7 @@ type Fields = map[string]any
 // LineOf is a line of a transcript.
 func LineOf(kind string, when float64, content any, more Fields) string {
 	line := Fields{"type": kind, "timestamp": stamp(when), "message": Fields{"content": content}}
-	for k, v := range more {
-		line[k] = v
-	}
+	maps.Copy(line, more)
 	data, _ := json.Marshal(line)
 	return string(data)
 }
