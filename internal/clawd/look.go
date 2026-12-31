@@ -199,6 +199,7 @@ func Sparkle(col, row, tick int) string {
 const (
 	TiredAfter  = 3600 // seconds of work
 	FastAfter   = 30   // seconds of one test run, then the treadmill runs twice as fast
+	UrgentAfter = 60   // seconds without the answer he needs, then he waves harder
 	momentEvery = 24   // loops, on average: about 90 seconds
 )
 

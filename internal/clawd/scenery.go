@@ -99,7 +99,7 @@ func scenery(phase string, k, y int) *canvas {
 		stroke := []point{{27, 11}, {28, 12}, {29, 13}, {30, 12}, {31, 11}, {32, 10}, {33, 9}, {34, 8}, {35, 7}}
 		drawn := max(0, min(len(stroke), kit.FloorDiv(k-4, 2)))
 		for _, p := range stroke[:drawn] {
-			rect(p.x, p.y, 1, 2, ansi.RGB{36, 150, 92})
+			rect(p.x, p.y, 1, 2, inkGreen)
 		}
 		if drawn < len(stroke) {
 			c.reach(min(16, stroke[drawn].y+2))
@@ -206,6 +206,10 @@ func scenery(phase string, k, y int) *canvas {
 				dot(p.x+1, p.y-up, ansi.Orange)
 			}
 		}
+	case names.NeedsAnswer:
+		c.flag(k, y, 12, ansi.Amber)
+	case names.StillNeedsAnswer:
+		c.flag(k, y, 8, ansi.Red)
 	case "waiting", names.WaitingForAgents:
 		c.hourglass(k)
 	case "sleeping": // z's float up
@@ -251,7 +255,7 @@ func scenery(phase string, k, y int) *canvas {
 			rect(29, line, 4, 1, ansi.RGB{176, 172, 162})
 			if n < row || n == row && moment > 6 {
 				for _, p := range []point{{26, line - 1}, {27, line}, {28, line - 1}} {
-					dot(p.x, p.y, ansi.RGB{36, 150, 92})
+					dot(p.x, p.y, inkGreen)
 				}
 			} else {
 				rect(26, line-1, 2, 2, ansi.RGB{200, 196, 186})
@@ -281,6 +285,20 @@ func scenery(phase string, k, y int) *canvas {
 			rect(24-i, 11+down+i, 2, 1, wood)
 		}
 		c.reach(min(16, 12+down))
+	case "watching checks":
+		c.television(k, y)
+	case "committing":
+		c.parcel(k)
+	case "pushing":
+		c.rocket(k)
+	case "calling":
+		c.phone(k, y)
+	case "planning":
+		c.whiteboard(k)
+	case "investigating":
+		c.footprints(k)
+	case "reviewing":
+		c.review(k)
 	case "reading": // an open book
 		top := y + 7
 		rect(12, top, 12, 4, ansi.RGB{72, 104, 190})
@@ -398,7 +416,7 @@ func (c *canvas) receiving(k int) {
 		}
 		if k >= 38 { // well done
 			for _, p := range []point{{29, 13}, {30, 14}, {31, 13}, {32, 12}, {33, 11}} {
-				c.rect(p.x, p.y, 1, 2, ansi.RGB{36, 150, 92})
+				c.rect(p.x, p.y, 1, 2, inkGreen)
 			}
 		}
 	}
@@ -540,6 +558,85 @@ func (c *canvas) branch(k, y int) {
 		c.dot(28, 3, ansi.Green)
 	}
 	c.reach(max(y+2, min(16, tip)))
+}
+
+// review goes through a diff with a red pen, line by line: a remark on one of them, ticks for the rest, and a stamp.
+func (c *canvas) review(k int) {
+	added, removed, green := ansi.RGB{176, 226, 184}, ansi.RGB{246, 186, 182}, inkGreen
+	c.rect(25, 1, 11, 20, bright)
+	c.rect(26, 2, 9, 18, paper)
+	const remark = 2 // the line that he has something to say about
+	at, moment := k/7, k%7
+	for n, l := range []struct {
+		back   ansi.RGB
+		length int
+	}{{removed, 4}, {added, 5}, {added, 3}, {paper, 4}, {added, 5}} {
+		y := 3 + 3*n
+		c.rect(26, y, 9, 2, l.back)
+		c.rect(27, y, l.length, 1, ansi.Lerp(l.back, ansi.Black, 0.5))
+		if n > at || n == at && moment < 5 {
+			continue
+		}
+		if n == remark { // underlined
+			c.rect(27, y+1, 5, 1, redCloth)
+			c.rect(33, y, 1, 1, redCloth)
+			continue
+		}
+		c.dot(32, y, green)
+		c.dot(33, y+1, green)
+		c.dot(34, y, green)
+	}
+	if at < 5 { // the pen goes along the line
+		y := 4 + 3*at
+		c.pen(27+min(5, moment), y, redCloth)
+		return
+	}
+	switch { // the stamp comes down, and goes up again
+	case k < 38:
+		c.reach(8)
+		c.rect(27, 4, 7, 2, wood)
+		c.rect(29, 1, 3, 3, darkWood)
+		for i := range 3 {
+			c.dot(24+i, 7-i, darkWood)
+		}
+	case k < 40:
+		c.reach(9)
+		c.rect(27, 9, 7, 2, wood)
+		c.rect(29, 6, 3, 3, darkWood)
+		c.rect(24, 9, 3, 1, darkWood)
+	default:
+		c.reach(12)
+		c.rect(26, 6, 9, 9, green)
+		c.rect(27, 7, 7, 7, paper)
+		for _, p := range []point{{28, 10}, {29, 11}, {30, 12}, {31, 11}, {32, 10}, {33, 9}} {
+			c.rect(p.x, p.y-1, 1, 2, green)
+		}
+	}
+}
+
+// flag is waved to get your attention; one wave takes so many frames.
+func (c *canvas) flag(k, y, wave int, cloth ansi.RGB) {
+	turn := float64(k%wave) / float64(wave) * (2 * math.Pi)
+	c.reach(y + 2 - kit.Round(math.Sin(turn)))
+	top, bottom := y-8, c.hand+3
+	lean := 0.5 + 2.5*math.Sin(turn)
+	pole := func(yy int) int { // it turns in his hand
+		return 24 + kit.Round(lean*float64(max(0, c.hand-yy))/float64(c.hand-top))
+	}
+	for yy := top; yy <= bottom; yy++ {
+		c.dot(pole(yy), yy, wood)
+	}
+	c.dot(pole(top), top-1, gold)
+	ripple := func(i int) float64 { return math.Sin(float64(i)*0.8 - turn) } // runs along the cloth
+	down := func(i int) int { return kit.Round(ripple(i) * float64(i) / 6) } // more at its loose end
+	for i := range 8 {
+		for j := range 7 {
+			c.dot(pole(top+j)+1+i, top+j+down(i), ansi.Lerp(cloth, ansi.Black, 0.12-0.12*ripple(i)))
+		}
+	}
+	for _, j := range []int{1, 2, 3, 5} { // an exclamation mark, which stays upright
+		c.rect(pole(top+3)+4, top+j+down(4), 2, 1, eyeC)
+	}
 }
 
 // hourglass is turned over when it is empty.

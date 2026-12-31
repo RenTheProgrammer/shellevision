@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -426,13 +427,42 @@ func (a *Agent) Phase(extraTests []string) string {
 // Scene is the phase, told apart further: what the pixel style shows.
 func (a *Agent) Scene(extraTests []string) string {
 	phase := a.Phase(extraTests)
+	if phase == names.WaitingForYou && a.NeedsAnswer() {
+		return names.NeedsAnswer
+	}
 	if phase == names.WaitingForYou || phase == names.WaitingForAgents || a.lastTool == nil {
 		return phase
 	}
 	if a.lastTool.name == "Bash" && (phase == "working" || phase == "checking") {
-		return commandActivity(a.lastTool.str("command"), phase)
+		phase = commandActivity(a.lastTool.str("command"), phase)
+	} else {
+		phase = cmp.Or(activityTools[a.lastTool.name], phase)
 	}
-	return cmp.Or(activityTools[a.lastTool.name], phase)
+	if a.lastTool.name == "Monitor" && commandActivity(a.lastTool.str("command"), "working") == "watching checks" {
+		return "watching checks"
+	}
+	if phase == "working" && strings.HasPrefix(a.lastTool.name, "mcp__") {
+		return "calling"
+	}
+	if !a.Main {
+		for _, s := range specialists {
+			if slices.Contains(s.instead, phase) && s.kind.MatchString(a.Kind()) {
+				return s.scene
+			}
+		}
+	}
+	return phase
+}
+
+// specialists are the types of agents that have a scene of their own, and what they do it instead of.
+var specialists = []struct {
+	kind    *regexp.Regexp
+	scene   string
+	instead []string
+}{
+	{regexp.MustCompile(`(?i)review`), "reviewing", []string{"reading", "git"}},
+	{regexp.MustCompile(`(?i)\bplan|architect`), "planning", []string{"reading", "searching code"}},
+	{regexp.MustCompile(`(?i)explor`), "investigating", []string{"reading", "searching code"}},
 }
 
 // NeedsAnswer tells whether Claude stopped in the middle of a turn to ask something, such as for a permission.

@@ -4,4 +4,6 @@ package phase
 const (
 	WaitingForYou    = "waiting for you"
 	WaitingForAgents = "waiting for agents"
+	NeedsAnswer      = "needs your answer"       // stopped halfway, to ask something
+	StillNeedsAnswer = "still needs your answer" // and nobody came
 )

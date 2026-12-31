@@ -131,7 +131,7 @@ func (s *Sprites) act(a *transcript.Agent, now float64) *act {
 	if s.greeter == a.ID && status == "running" {
 		return &act{"greeting", s.greets}
 	}
-	if status == "waiting" && a.LastSeen != 0 && now-a.LastSeen > 600 { // nobody answers
+	if status == "waiting" && !a.NeedsAnswer() && a.LastSeen != 0 && now-a.LastSeen > 600 { // nobody answers
 		return &act{"sleeping", -1}
 	}
 	return nil
