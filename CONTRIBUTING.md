@@ -10,7 +10,7 @@ go test ./...
 
 For another system: `GOOS=darwin GOARCH=arm64 go build ./cmd/agent-watch`.
 
-Open panes keep running the program they started with: after a new build, quit with `q` and reopen.
+Open panes keep running the program they started with: after a new build, quit with `q` and reopen. Their header says so too.
 
 ## Where things are
 

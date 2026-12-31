@@ -303,3 +303,35 @@ func TestHeaderTellsOfAnUpdate(t *testing.T) {
 	testkit.Contains(t, testkit.Strip(header(80, nil, testkit.TestNow, false, o, "", false)), "q to quit  ·  v1.3.0 is out")
 	testkit.Lacks(t, testkit.Strip(header(44, nil, testkit.TestNow, false, o, "", false)), "v1.3.0")
 }
+
+func TestHeaderShowsTheVersion(t *testing.T) {
+	o := testOptions(nil)
+	o.Version = "v1.2.0"
+	testkit.Contains(t, testkit.Strip(header(80, nil, testkit.TestNow, false, o, "", false)), "q to quit  ·  v1.2.0")
+	testkit.Contains(t, testkit.Strip(header(90, nil, testkit.TestNow, false, o, "", true)), "q to quit  ·  v1.2.0")
+	testkit.Lacks(t, testkit.Strip(header(44, nil, testkit.TestNow, false, o, "", false)), "v1.2.0")
+	o.Newer = "v1.3.0"
+	testkit.Contains(t, testkit.Strip(header(80, nil, testkit.TestNow, false, o, "", false)), "q to quit  ·  v1.2.0  ·  v1.3.0 is out")
+	narrow := testkit.Strip(header(60, nil, testkit.TestNow, false, o, "", false)) // the news matters more
+	testkit.Contains(t, narrow, "q to quit  ·  v1.3.0 is out")
+	testkit.Lacks(t, narrow, "v1.2.0")
+}
+
+func TestHeaderAsksToReopen(t *testing.T) {
+	o := testOptions(nil)
+	o.Version, o.Newer, o.Replaced = "v1.2.0", "v1.3.0", true
+	wide := testkit.Strip(header(90, nil, testkit.TestNow, false, o, "", false))
+	testkit.Contains(t, wide, "q to quit  ·  v1.2.0  ·  updated: quit and reopen")
+	testkit.Lacks(t, wide, "v1.3.0") // it may be the one just installed
+	testkit.Contains(t, testkit.Strip(header(36, nil, testkit.TestNow, false, o, "", false)), "updated: quit and reopen")
+	testkit.Contains(t, testkit.Strip(header(90, nil, testkit.TestNow, false, o, "", true)), "updated: quit and reopen")
+	for width := 20; width < 100; width++ {
+		for _, short := range []bool{false, true} {
+			for _, l := range header(width, nil, testkit.TestNow, false, o, "", short) {
+				if ansi.VisibleLen(l) > width {
+					t.Errorf("width %d, short %v: too long: %q", width, short, l)
+				}
+			}
+		}
+	}
+}
