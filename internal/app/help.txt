@@ -12,6 +12,7 @@ It never changes them. The one thing it writes is a note in your cache folder of
                             The pane follows the Claude session of the window or pane it was opened from: when that
                             session ends it says so, and when another one starts there it shows that project.
                             In another terminal, run agent-watch in a pane yourself
+  agent-watch --demo        a made-up session that plays by itself, to see what it is like (try it with --clawd-style pixel)
   agent-watch --once        print one frame and exit (no animation)
   agent-watch --hours 6     how far back to look (default 3)
   agent-watch --no-main     no card for the main session, the one you talk to (--main: show it even if a config file
