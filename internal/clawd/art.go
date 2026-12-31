@@ -109,10 +109,10 @@ func (p Pose) Draw() picture {
 		walk = k / 3 % 4
 	}
 	happy := kit.Among(mode, "cheering", "waving", "greeting", "handing over") || kit.Among(mode, "ticking", "hatching", "dropping in") && k >= 24 ||
-		kit.Among(mode, "casting", "appearing", "receiving") && k >= 40 || mode == "plumbing" && k >= 34 || kit.Among(mode, "reviewing", "committing", "planning") && k >= 40 || mode == "pushing" && k >= 28 || kit.Among(mode, "watching checks", "flashing a device") && k >= 38 || mode == "deploying" && k >= 36 || mode == "calling" && k >= 40
+		kit.Among(mode, "casting", "appearing", "receiving") && k >= 40 || mode == "plumbing" && k >= 34 || kit.Among(mode, "reviewing", "committing", "planning") && k >= 40 || mode == "pushing" && k >= 28 || kit.Among(mode, "watching checks", "flashing a device") && k >= 38 || kit.Among(mode, "deploying", "writing docs") && k >= 36 || kit.Among(mode, "calling", "designing") && k >= 40
 	asleep, sits, cheers := mode == "sleeping", mode == names.WaitingForYou || mode == "watching checks", mode == "cheering"
 	// he breathes and taps a foot
-	waits := kit.Among(mode, names.NeedsAnswer, "receiving", "working", "plumbing", "checking", "reviewing", "committing", "pushing", "deploying", "flashing a device", "calling", "planning", "waiting", names.WaitingForAgents, "git", "searching code", "searching the web", "building")
+	waits := kit.Among(mode, names.NeedsAnswer, "receiving", "working", "plumbing", "checking", "reviewing", "writing docs", "designing", "committing", "pushing", "deploying", "flashing a device", "calling", "planning", "waiting", names.WaitingForAgents, "git", "searching code", "searching the web", "building")
 	lift := kit.Btoi(walk%2 != 0 || (ghost || waits) && k%24 < 12) // he bobs as he walks; a ghost floats
 	if cheers {                                                    // he jumps
 		lift = 0
