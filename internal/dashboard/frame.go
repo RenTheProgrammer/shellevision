@@ -46,6 +46,11 @@ func header(width int, agents []*transcript.Agent, now float64, big bool, opts *
 		counted = fmt.Sprintf("%d running · %d shown", running, len(agents))
 		keys = "a: running only  ·  q to quit"
 	}
+	if opts.Opened {
+		keys = "esc: back  ·  q to quit"
+	} else if opts.Selected != "" {
+		keys = "enter: open  ·  esc: back  ·  q to quit"
+	}
 	full := counted
 	if project != "" {
 		full = filepath.Base(project) + " · " + counted
@@ -158,6 +163,10 @@ type Settings struct {
 	Version  string   // of this program, for the header
 	Newer    string   // the name of a newer release, if there is one
 	Replaced bool     // the program's file is another one by now, so the pane should be reopened
+
+	Selected string   // the id of the agent whose card is marked
+	Opened   bool     // and shown in the whole pane
+	shown    []string // the ids of the cards, in order
 }
 
 // View is what the pane shows.
@@ -219,9 +228,27 @@ func (v View) Frame(width, height, tick int) []string {
 	if opts.drawsPixels() {
 		opts.Sprites.meet(cards, now)
 	}
+	opts.shown = opts.shown[:0]
+	for _, a := range cards {
+		opts.shown = append(opts.shown, a.ID)
+	}
+	if opts.Opened { // also when he is done by now
+		for _, a := range slices.Concat(sessions, agents) {
+			if a.ID == opts.Selected {
+				out := header(width, agents, now, v.Big, opts, v.Project, height < 24)
+				return append(out, opened(a, width, height-len(out), now, tick, opts)...)
+			}
+		}
+	}
+	if opts.Selected != "" && (opts.Opened || !slices.Contains(opts.shown, opts.Selected)) { // he is gone
+		opts.Selected, opts.Opened = "", false
+	}
 	out := header(width, agents, now, v.Big, opts, v.Project, height < 24)
 	var below []string
-	if len(visible) == 0 {
+	if len(visible) == 0 && v.Note == "" && !opts.ShowAll {
+		below = opts.summary(sessions, agents, now, width, max(4, height/2))
+	}
+	if len(visible) == 0 && below == nil {
 		text := v.Note
 		if text == "" && opts.ShowAll {
 			text = "No subagents in this project recently."

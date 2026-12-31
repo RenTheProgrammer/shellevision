@@ -124,6 +124,9 @@ func lineCard(a *transcript.Agent, width int, now float64, tick int, opts *Setti
 	if st == "running" && a.Stuck != 0 {
 		sign, colour = "✗", ansi.Amber
 	}
+	if opts.Selected == a.ID {
+		sign, colour = "▶", ansi.Ink
+	}
 	since, action := "", ""
 	if a.LastSeen != 0 {
 		since = ansi.Ago(now - a.LastSeen)
@@ -296,11 +299,15 @@ func card(a *transcript.Agent, width int, now float64, tick int, opts *Settings,
 	if st == "running" {
 		edge = ansi.Foreground(accent)
 	}
-	rule := strings.Repeat("─", max(0, width-2))
-	out := []string{edge + "╭" + rule + "╮" + ansi.Reset}
+	rule, side, corners := "─", "│", []string{"╭", "╮", "╰", "╯"}
+	if opts.Selected == a.ID && !opts.Opened {
+		edge, rule, side, corners = ansi.Foreground(ansi.Ink), "━", "┃", []string{"┏", "┓", "┗", "┛"}
+	}
+	rule = strings.Repeat(rule, max(0, width-2))
+	out := []string{edge + corners[0] + rule + corners[1] + ansi.Reset}
 	for _, l := range lines {
 		l = ansi.Clip(l, inner)
-		out = append(out, edge+"│"+ansi.Reset+" "+l+ansi.Spaces(inner-ansi.VisibleLen(l))+" "+edge+"│"+ansi.Reset)
+		out = append(out, edge+side+ansi.Reset+" "+l+ansi.Spaces(inner-ansi.VisibleLen(l))+" "+edge+side+ansi.Reset)
 	}
-	return append(out, edge+"╰"+rule+"╯"+ansi.Reset)
+	return append(out, edge+corners[2]+rule+corners[3]+ansi.Reset)
 }

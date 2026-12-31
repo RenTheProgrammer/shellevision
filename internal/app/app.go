@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -218,20 +219,38 @@ func (d *program) watch() error {
 			default:
 			}
 			if pressed {
-				key := make([]byte, 1)
-				if n, err := unix.Read(0, key); n == 0 || err != nil && err != unix.EINTR {
+				typed := make([]byte, 64)
+				n, err := unix.Read(0, typed)
+				if n == 0 || err != nil && err != unix.EINTR {
 					return nil
 				}
-				switch key[0] {
-				case 'q', 'Q', '\x1b':
+				if slices.ContainsFunc(terminal.Keys(typed[:max(0, n)]), d.press) {
 					return nil
-				case 'a', 'A':
-					d.opts.ShowAll = !d.opts.ShowAll
 				}
 				break
 			}
 		}
 	}
+}
+
+// press does what a key is for, and tells whether that is to quit.
+func (d *program) press(key string) (quit bool) {
+	o := &d.opts
+	switch key {
+	case "q", "Q":
+		return true
+	case "a", "A":
+		o.ShowAll = !o.ShowAll
+	case "up", "left", "k":
+		o.Select(-1)
+	case "down", "right", "j":
+		o.Select(1)
+	case "enter":
+		o.Opened = o.Selected != "" && !o.Opened
+	case "esc":
+		return !o.Back()
+	}
+	return false
 }
 
 // Run is the whole program. An error is a message for the user.

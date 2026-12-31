@@ -38,7 +38,8 @@ It never changes them. The one thing it writes is a note in your cache folder of
   agent-watch --no-update-check      don't look for a newer release (once a day, on GitHub; the header tells when there is one).
                                      --update-check: do, even if a config file doesn't
 
-Keys: a switches between running agents only and all agents, q or Esc quits.
+Keys: a switches between running agents only and all agents. The arrow keys (or j and k) select a card, Enter opens it: the
+whole task and to-do list, and what the agent did lately. Esc goes back, and quits when nothing is selected. q quits.
 
 Config files, both optional: ~/.config/agent-watch.toml (or $XDG_CONFIG_HOME/agent-watch.toml) for every project, and
 .agent-watch.toml in the current directory or its nearest parent that has one. Precedence: flags, then

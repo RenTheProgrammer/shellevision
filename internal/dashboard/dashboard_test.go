@@ -380,3 +380,56 @@ func TestCardShowsTheContext(t *testing.T) {
 	a.Window = 0
 	testkit.Contains(t, line(110), "context 850k  ·")
 }
+
+func TestSummaryWhenAllAreDone(t *testing.T) {
+	testkit.At(t, testkit.TestNow)
+	main := mainSession("idle", testkit.Typed(testkit.TestNow-900, "x"), testkit.Ended(testkit.TestNow-10))
+	one, two, earlier := worker("one", "reading", 100), worker("two", "reading", 20), worker("earlier", "reading", 1000)
+	for _, a := range []*transcript.Agent{one, two, earlier} {
+		feed(a, testkit.Used(a.LastSeen, "SubagentHandback", nil))
+	}
+	one.Tests, one.Written = "jest  ✗0 ✓12 ⊘0", 2_000
+	v := View{Agents: []*transcript.Agent{one, two, earlier}, Sessions: []*transcript.Agent{main}, Opts: testOptions(nil)}
+	text := testkit.Strip(v.Frame(100, 60, 0))
+	testkit.Contains(t, text, "✓ All 2 agents are done  ·  13m 54s  ·  2k written")
+	testkit.Contains(t, text, "one  backend-developer  ·  12m 34s  ·  jest  ✗0 ✓12 ⊘0")
+	testkit.Lacks(t, text, "earlier") // of a turn before
+	feed(two, testkit.Tools["reading"](testkit.TestNow))
+	v.Agents = append(v.Agents, worker("three", "reading", 1))
+	testkit.Lacks(t, testkit.Strip(v.Frame(100, 60, 0)), "are done")
+}
+
+func TestOpenACard(t *testing.T) {
+	testkit.At(t, testkit.TestNow)
+	a, b := worker("one", "reading", 5), worker("two", "reading", 4)
+	call := testkit.LineOf("assistant", testkit.TestNow-3, []any{testkit.Fields{"type": "tool_use", "id": "t1", "name": "Bash", "input": testkit.Fields{"command": "make it"}}}, nil)
+	fails := testkit.LineOf("user", testkit.TestNow-2, []any{testkit.Fields{"type": "tool_result", "tool_use_id": "t1", "is_error": true, "content": "no"}}, nil)
+	feed(b, call, fails)
+	o := testOptions(nil)
+	v := View{Agents: []*transcript.Agent{a, b}, Opts: o}
+	o.Select(1) // nothing is shown yet
+	testkit.Equal(t, "nothing yet", o.Selected, "")
+	v.Frame(80, 60, 0)
+	var moves []string
+	for _, by := range []int{1, 1, 1, -1} {
+		o.Select(by)
+		moves = append(moves, o.Selected)
+	}
+	testkit.Equal(t, "round and round", strings.Join(moves, " "), "one two one two")
+	testkit.Contains(t, testkit.Strip(v.Frame(80, 60, 0)), "┏━")
+	o.Opened = true
+	for height := 5; height < 60; height++ {
+		if n := len(v.Frame(80, height, 0)); n > height {
+			t.Errorf("%d lines in a pane of %d", n, height)
+		}
+	}
+	text := testkit.Strip(v.Frame(80, 60, 0))
+	for _, want := range []string{"esc: back", "Task", "## Goal", "Lately", "✗ make it", "Reading"} {
+		testkit.Contains(t, text, want)
+	}
+	testkit.Lacks(t, text, "one")
+	testkit.Equal(t, "back", fmt.Sprint(o.Back(), o.Back(), o.Back()), "true true false")
+	o.Selected, o.Opened = "gone", true
+	v.Frame(80, 60, 0)
+	testkit.Equal(t, "he is gone", fmt.Sprint(o.Selected, o.Opened), "false")
+}

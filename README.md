@@ -30,7 +30,7 @@ agent-watch --all                  # agents of every project
 agent-watch --demo                 # a made-up session, to see what it is like
 ```
 
-Press `a` to also show finished agents and `q` to quit. `agent-watch --help` lists everything else.
+Press `a` to also show finished agents, and `q` to quit. Select a card with the arrow keys and open it with Enter, to see the whole task and what the agent did lately; Esc goes back. When all agents are done, you get a summary. `agent-watch --help` lists everything else.
 
 ## Notifications
 

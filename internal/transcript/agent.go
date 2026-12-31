@@ -24,6 +24,16 @@ import (
 
 type todo struct{ Status, Content, activeForm string }
 
+// Did is something an agent did.
+type Did struct {
+	At     float64
+	What   string
+	Failed bool
+	id     string
+}
+
+const recent = 100 // actions that are kept
+
 type toolUse struct {
 	name  string
 	input map[string]any
@@ -47,6 +57,7 @@ type Agent struct {
 	Todos                     []todo
 	lastTool                  *toolUse
 	Tools                     int
+	Recent                    []Did   // the last ones, the newest at the end
 	Started, LastSeen, Ticked float64 // 0: not yet. ticked: when he last completed a to-do
 	done, endedTurn           bool
 	cwd                       string
@@ -253,6 +264,11 @@ func (a *Agent) consumeLine(r *record) {
 		for _, b := range blocks {
 			if b.Type == "tool_result" {
 				a.readResult(b)
+				for i := range a.Recent {
+					if b.IsError && b.ToolUseID != "" && a.Recent[i].id == b.ToolUseID {
+						a.Recent[i].Failed = true
+					}
+				}
 				switch a.failures.answered(b) {
 				case 1:
 					a.Stuck = a.LastSeen
@@ -274,6 +290,10 @@ func (a *Agent) consumeLine(r *record) {
 		a.Tools++
 		a.endedTurn = false
 		a.lastTool = &toolUse{b.Name, b.Input}
+		if len(a.Recent) >= recent {
+			a.Recent = slices.Delete(a.Recent, 0, len(a.Recent)-recent+1)
+		}
+		a.Recent = append(a.Recent, Did{At: a.LastSeen, What: a.lastTool.action(), id: b.ID})
 		a.failures.called(b.ID, b.Name, b.Input)
 		if list, ok := b.Input["todos"].([]any); ok && b.Name == "TodoWrite" {
 			before, had := a.Completed(), len(a.Todos) > 0
@@ -374,12 +394,18 @@ func (a *Agent) Current() string {
 	return ""
 }
 
+// Task is all that he was asked.
+func (a *Agent) Task() string { return a.brief }
+
 // Action is its latest action, in words.
 func (a *Agent) Action() string {
 	if a.lastTool == nil {
 		return "Starting"
 	}
-	t := *a.lastTool
+	return a.lastTool.action()
+}
+
+func (t toolUse) action() string {
 	switch t.name {
 	case "Bash":
 		return cmp.Or(t.str("description"), ansi.Trunc(t.str("command"), 80))
