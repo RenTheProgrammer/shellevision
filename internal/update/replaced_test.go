@@ -9,7 +9,7 @@ import (
 )
 
 func TestReplaced(t *testing.T) {
-	file := filepath.Join(t.TempDir(), "agent-watch")
+	file := filepath.Join(t.TempDir(), "shellevision")
 	put := func(text string) { // as install.sh does it
 		if err := os.WriteFile(file+".new", []byte(text), 0o755); err != nil {
 			t.Fatal(err)

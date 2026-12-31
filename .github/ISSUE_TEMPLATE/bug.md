@@ -14,7 +14,7 @@ How do I make it happen here? "No idea, it just did" is fine too.
 
 Terminal (and tmux, if you use it):
 Linux or macOS:
-`agent-watch --version`:
+`shellevision --version`:
 
 <!--
 If it looks wrong, add a screenshot. This page is public and the pane shows your

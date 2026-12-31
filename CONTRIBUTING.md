@@ -4,17 +4,17 @@ You need [Go](https://go.dev/dl/) 1.26 or newer.
 
 ```sh
 git clone https://github.com/RenTheProgrammer/shellevision && cd shellevision
-go build ./cmd/agent-watch     # makes ./agent-watch
+go build ./cmd/shellevision     # makes ./shellevision
 go test ./...
 ```
 
-For another system: `GOOS=darwin GOARCH=arm64 go build ./cmd/agent-watch`.
+For another system: `GOOS=darwin GOARCH=arm64 go build ./cmd/shellevision`.
 
 Open panes keep running the program they started with: after a new build, quit with `q` and reopen. Their header says so too.
 
 ## Where things are
 
-`cmd/agent-watch` only starts the program. The rest is in `internal/`, from the top down:
+`cmd/shellevision` only starts the program. The rest is in `internal/`, from the top down:
 
 | Package | What |
 |---|---|

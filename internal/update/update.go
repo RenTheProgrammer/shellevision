@@ -52,7 +52,7 @@ func latestRelease() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	request.Header.Set("User-Agent", "agent-watch")
+	request.Header.Set("User-Agent", "shellevision")
 	answer, err := client.Do(request)
 	if err != nil {
 		return "", err
@@ -71,7 +71,7 @@ func NewerRelease() string {
 	if err != nil || !isRelease(Version) {
 		return ""
 	}
-	file := filepath.Join(dir, "agent-watch", "latest-release")
+	file := filepath.Join(dir, "shellevision", "latest-release")
 	known, _ := os.ReadFile(file)
 	latest := strings.TrimSpace(string(known))
 	if clock.Now()-clock.Modified(file) > 24*3600 {
@@ -93,11 +93,11 @@ func AskNow() (string, error) {
 	latest, err := latestRelease()
 	switch {
 	case err != nil:
-		return "", kit.Failure("agent-watch: can't check for updates: " + err.Error())
+		return "", kit.Failure("shellevision: can't check for updates: " + err.Error())
 	case !isRelease(Version):
-		return "This agent-watch was built from source. The latest release is " + latest + ".", nil
+		return "This shellevision was built from source. The latest release is " + latest + ".", nil
 	case newerThan(latest, Version):
 		return latest + " is out, this is " + Version + ". What's new: " + releases + "/tag/" + latest + "\nTo update:\n    " + installer, nil
 	}
-	return "agent-watch " + Version + " is the latest.", nil
+	return "shellevision " + Version + " is the latest.", nil
 }

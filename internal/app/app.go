@@ -24,7 +24,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// program is a running agent-watch.
+// program is a running shellevision.
 type program struct {
 	args             arguments
 	envColour        string
@@ -106,7 +106,7 @@ func (d *program) watch() error {
 	out := os.Stdout
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGINT)
-	_, _ = out.WriteString("\x1b[?1049h\x1b[?25l\x1b]2;agent-watch\x07")
+	_, _ = out.WriteString("\x1b[?1049h\x1b[?25l\x1b]2;shellevision\x07")
 	restoreKeys := terminal.KeysAtOnce(0)
 	var images *dashboard.Sprites
 	asked := false
@@ -257,14 +257,14 @@ func (d *program) press(key string) (quit bool) {
 func Run(args []string) error {
 	a, err := parseArguments(args)
 	if err != nil {
-		return kit.Failure("agent-watch: " + err.Error() + " (see agent-watch --help)")
+		return kit.Failure("shellevision: " + err.Error() + " (see shellevision --help)")
 	}
 	if a.help {
 		fmt.Print(help)
 		return nil
 	}
 	if a.version {
-		fmt.Println("agent-watch " + update.Version)
+		fmt.Println("shellevision " + update.Version)
 		return nil
 	}
 	if a.checkUpdate {
@@ -276,17 +276,17 @@ func Run(args []string) error {
 	}
 	envColour := ""
 	if a.colour == nil {
-		envColour = os.Getenv("AGENT_WATCH_CLAWD_COLOR")
+		envColour = cmp.Or(os.Getenv("SHELLEVISION_CLAWD_COLOR"), os.Getenv("AGENT_WATCH_CLAWD_COLOR")) // its old name
 	}
 	if a.split {
 		if _, err := a.options(kit.Getwd(), false, envColour); err != nil { // reports a bad colour before a pane opens
-			return kit.Failure("agent-watch: " + err.Error())
+			return kit.Failure("shellevision: " + err.Error())
 		}
 		return mux.Split(args, envColour)
 	}
 	d, err := newProgram(a, envColour)
 	if err != nil {
-		return kit.Failure("agent-watch: " + err.Error())
+		return kit.Failure("shellevision: " + err.Error())
 	}
 	if !a.once {
 		return d.watch()

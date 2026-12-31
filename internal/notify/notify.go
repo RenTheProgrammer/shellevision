@@ -128,7 +128,7 @@ func Send(out io.Writer, m Message, inKitty bool) {
 
 func kitty(m Message, id int64) string {
 	part := func(kind, text string, last int) string {
-		return fmt.Sprintf("\x1b]99;i=agent-watch-%d:d=%d:o=invisible:e=1:p=%s;%s\x1b\\", id, last, kind, base64.StdEncoding.EncodeToString([]byte(text)))
+		return fmt.Sprintf("\x1b]99;i=shellevision-%d:d=%d:o=invisible:e=1:p=%s;%s\x1b\\", id, last, kind, base64.StdEncoding.EncodeToString([]byte(text)))
 	}
 	if m.Text == "" {
 		return part("title", m.Title, 1)
@@ -148,5 +148,5 @@ func desktop(m Message) (string, []string) {
 	if err != nil {
 		return "", nil
 	}
-	return path, []string{"--app-name=agent-watch", "--", m.Title, m.Text}
+	return path, []string{"--app-name=shellevision", "--", m.Title, m.Text}
 }

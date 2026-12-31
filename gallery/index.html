@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Clawd animation gallery</title>
-<meta name="claude:search" content="An interactive gallery of pixel-art animations of Clawd, the mascot in the agent-watch terminal dashboard. Every scene, reaction and mood plays in a small dark screen on an orange page. Pick one to enlarge it, change species, hat, glasses and colours, slow it down or step through its frames. Also a sprite viewer or character dress-up.">
+<meta name="claude:search" content="An interactive gallery of pixel-art animations of Clawd, the mascot in the shellevision terminal dashboard. Every scene, reaction and mood plays in a small dark screen on an orange page. Pick one to enlarge it, change species, hat, glasses and colours, slow it down or step through its frames. Also a sprite viewer or character dress-up.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600&family=Pixelify+Sans:wght@500;600&display=swap">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#d97757,#4a2218);--ink:light-dark(#1d0f0a,#fbe9df);--field:light-dark(#fff4ec,#2c130c);--line:light-dark(#1d0f0a,#c98268);--screen:#18181b;--pick:#34d3be}
@@ -47,7 +47,7 @@ fieldset button{align-self:end;background:var(--ink);color:var(--bg)}
 @media(max-width:340px){.play select{flex:1}select{padding:0 6px}}
 </style></head><body><main>
 <h1>Clawd animation gallery</h1>
-<p>Every pixel animation in agent-watch, drawn by the program itself. Choose one below to see it large.</p>
+<p>Every pixel animation in shellevision, drawn by the program itself. Choose one below to see it large.</p>
 <div class="top">
 <section aria-label="Selected animation">
 <canvas id="stage" role="img"></canvas>
@@ -67,7 +67,7 @@ fieldset button{align-self:end;background:var(--ink);color:var(--bg)}
 <script src="wasm_exec.js"></script>
 <script>
 (async () => {
-// The art is agent-watch's own code, compiled for the browser from Go. It sets up window.clawd.
+// The art is shellevision's own code, compiled for the browser from Go. It sets up window.clawd.
 try {
   const go = new Go(), answer = await fetch("gallery.wasm");
   if (!answer.ok) throw new Error("gallery.wasm: " + answer.status);

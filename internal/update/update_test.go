@@ -25,7 +25,7 @@ func github(t *testing.T, tag string) *int {
 	asked := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		asked++
-		if r.URL.Path != "/releases/latest" || r.UserAgent() != "agent-watch" {
+		if r.URL.Path != "/releases/latest" || r.UserAgent() != "shellevision" {
 			t.Error(r.URL, r.UserAgent())
 		}
 		if tag == "" {
@@ -53,7 +53,7 @@ func TestUpdateNote(t *testing.T) {
 	Version = "v1.3.0"
 	testkit.Equal(t, "updated", NewerRelease(), "")
 	dir, _ := os.UserCacheDir()
-	file := filepath.Join(dir, "agent-watch", "latest-release")
+	file := filepath.Join(dir, "shellevision", "latest-release")
 	yesterday := time.Now().Add(-25 * time.Hour)
 	if err := os.Chtimes(file, yesterday, yesterday); err != nil {
 		t.Fatal(err)

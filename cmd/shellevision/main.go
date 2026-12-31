@@ -1,4 +1,4 @@
-// Command agent-watch is a live, read-only dashboard of Claude Code subagents and their main session.
+// Command shellevision is a live, read-only dashboard of Claude Code subagents and their main session.
 package main
 
 import (

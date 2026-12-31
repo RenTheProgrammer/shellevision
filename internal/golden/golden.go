@@ -17,7 +17,7 @@ import (
 	"github.com/RenTheProgrammer/shellevision/internal/ansi"
 )
 
-// testdata/golden.json.gz holds what agent-watch does with made-up transcripts. The flag -update records its drawings again.
+// testdata/golden.json.gz holds what shellevision does with made-up transcripts. The flag -update records its drawings again.
 
 // Agent is a made-up agent and the lines of its transcript.
 type Agent struct {

@@ -190,7 +190,7 @@ func readFile(path string, o *Options) {
 		err = toml.Unmarshal(raw, &data)
 	}
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "agent-watch: skipped %s: %s\n", path, strings.Join(strings.Fields(err.Error()), " "))
+		fmt.Fprintf(os.Stderr, "shellevision: skipped %s: %s\n", path, strings.Join(strings.Fields(err.Error()), " "))
 		return
 	}
 	var wrong []string
@@ -248,8 +248,21 @@ func readFile(path string, o *Options) {
 		}
 	}
 	if len(wrong) > 0 {
-		fmt.Fprintf(os.Stderr, "agent-watch: ignored invalid values in %s: %s\n", path, strings.Join(wrong, ", "))
+		fmt.Fprintf(os.Stderr, "shellevision: ignored invalid values in %s: %s\n", path, strings.Join(wrong, ", "))
 	}
+}
+
+// The program was called agent-watch until v0.6.0. Its files still count where there is none with the new name.
+const fileName, oldFileName = "shellevision.toml", "agent-watch.toml"
+
+// first is the first of the files that is there, or "".
+func first(files ...string) string {
+	for _, f := range files {
+		if info, err := os.Stat(f); err == nil && !info.IsDir() {
+			return f
+		}
+	}
+	return ""
 }
 
 // Load gives the defaults with the global config file and then the project's on top.
@@ -257,12 +270,16 @@ func Load(path string) Options {
 	o := Defaults()
 	home, _ := os.UserHomeDir()
 	dir := cmp.Or(os.Getenv("XDG_CONFIG_HOME"), filepath.Join(home, ".config"))
-	readFile(filepath.Join(dir, "agent-watch.toml"), &o)
+	if file := first(filepath.Join(dir, fileName), filepath.Join(dir, oldFileName)); file != "" {
+		readFile(file, &o)
+	}
 	for {
-		file := filepath.Join(path, ".agent-watch.toml")
-		info, err := os.Stat(file)
-		if err == nil && info.Mode().IsRegular() || path == filepath.Dir(path) {
+		file := first(filepath.Join(path, "."+fileName), filepath.Join(path, "."+oldFileName))
+		if file != "" {
 			readFile(file, &o)
+			return o
+		}
+		if path == filepath.Dir(path) {
 			return o
 		}
 		path = filepath.Dir(path)
