@@ -18,10 +18,8 @@ import (
 	"github.com/RenTheProgrammer/shellevision/internal/ansi"
 	"github.com/RenTheProgrammer/shellevision/internal/clock"
 	"github.com/RenTheProgrammer/shellevision/internal/kit"
+	names "github.com/RenTheProgrammer/shellevision/internal/phase"
 )
-
-// WaitingForYou and WaitingForAgents are what a main session does after its turn.
-const WaitingForYou, WaitingForAgents = "waiting for you", "waiting for agents"
 
 type todo struct{ Status, Content, activeForm string }
 
@@ -387,10 +385,10 @@ var testFile = regexp.MustCompile(`(Tests?/|\.test\.|Tests\.cs)`)
 func (a *Agent) Phase(extraTests []string) string {
 	if a.Main {
 		if a.Status(clock.Now()) == "waiting" {
-			return WaitingForYou
+			return names.WaitingForYou
 		}
 		if a.Helpers && (a.endedTurn || a.State == "idle") {
-			return WaitingForAgents
+			return names.WaitingForAgents
 		}
 	}
 	if a.lastTool == nil {
@@ -413,7 +411,7 @@ func (a *Agent) Phase(extraTests []string) string {
 // Scene is the phase, told apart further: what the pixel style shows.
 func (a *Agent) Scene(extraTests []string) string {
 	phase := a.Phase(extraTests)
-	if phase == WaitingForYou || phase == WaitingForAgents || a.lastTool == nil {
+	if phase == names.WaitingForYou || phase == names.WaitingForAgents || a.lastTool == nil {
 		return phase
 	}
 	if a.lastTool.name == "Bash" && (phase == "working" || phase == "checking") {

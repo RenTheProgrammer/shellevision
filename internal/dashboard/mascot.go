@@ -8,6 +8,7 @@ import (
 	"github.com/RenTheProgrammer/shellevision/internal/ansi"
 	"github.com/RenTheProgrammer/shellevision/internal/clawd"
 	"github.com/RenTheProgrammer/shellevision/internal/kit"
+	names "github.com/RenTheProgrammer/shellevision/internal/phase"
 	"github.com/RenTheProgrammer/shellevision/internal/transcript"
 )
 
@@ -67,7 +68,7 @@ func mascot(a *transcript.Agent, width, tick int, accent ansi.RGB, opts *Setting
 			}
 		}
 	}
-	still := kit.Among(phase, "running tests", "checking", transcript.WaitingForYou, transcript.WaitingForAgents)
+	still := kit.Among(phase, "running tests", "checking", names.WaitingForYou, names.WaitingForAgents)
 	parts := append([]string{open}, middle...)
 	if step%20 == 19 {
 		parts[0] = blink
@@ -108,7 +109,7 @@ func mascot(a *transcript.Agent, width, tick int, accent ansi.RGB, opts *Setting
 			}
 			side[row] = "  " + ansi.Foreground(ansi.Green) + strings.Join(marks[:], " ")
 		}
-	case kit.Among(phase, "checking", transcript.WaitingForYou, transcript.WaitingForAgents):
+	case kit.Among(phase, "checking", names.WaitingForYou, names.WaitingForAgents):
 		side[0] = " " + ansi.Foreground(ansi.Muted) + thoughts[step%len(thoughts)]
 	}
 	if extra := clawd.Extras[his.Extra]; extra != "" && sprites == nil && width >= ansi.Length(open)+23 { // room for it next to the longest snippet

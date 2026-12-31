@@ -26,8 +26,10 @@ Open panes keep running the program they started with: after a new build, quit w
 | `terminal` | window size, keys, and whether the terminal draws images |
 | `config` | the settings |
 | `update` | looking for a newer release |
-| `ansi`, `clock`, `kit` | coloured text, the time, and small helpers |
+| `ansi`, `clock`, `kit`, `phase` | coloured text, the time, small helpers and shared names |
 | `golden`, `testkit` | for the tests |
+
+The gallery page is in `gallery/`.
 
 ## Tests
 
@@ -45,6 +47,8 @@ The animations in the README are drawn by the program's own code:
 ```sh
 go test ./internal/clawd -run TestDocs -docs
 ```
+
+So are those in the gallery, a web page that plays every animation and lets you dress Clawd. `scripts/gallery.sh` compiles it into `dist/gallery/`; to look at it, serve that folder with any web server.
 
 `docs/pane.png` is a picture of an example pane and was made by hand.
 

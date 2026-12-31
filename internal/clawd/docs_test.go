@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/RenTheProgrammer/shellevision/internal/ansi"
-	"github.com/RenTheProgrammer/shellevision/internal/transcript"
+	names "github.com/RenTheProgrammer/shellevision/internal/phase"
 )
 
 const docsFolder = "../../docs"
@@ -44,7 +44,7 @@ func TestDocs(t *testing.T) {
 		"plumbing":      {{"plumbing", Look{Species: "classic", Hat: "cap"}, "", ansi.Orange}},
 		"cheering":      {{"cheering", plainOne, "", ansi.Orange}},
 		"falling":       {{"falling", plainOne, "", ansi.Orange}},
-		"waiting":       {{transcript.WaitingForYou, Look{Species: "cat"}, "", ansi.Orange}},
+		"waiting":       {{names.WaitingForYou, Look{Species: "cat"}, "", ansi.Orange}},
 		"sleeping":      {{"sleeping", Look{Species: "bean", Hat: "party"}, "", ansi.Orange}},
 		"looks": {{"starting", Look{Species: "cat", Hat: "crown"}, "", teal}, {"starting", Look{Species: "imp", Glasses: "shades"}, "", violet},
 			{"starting", Look{Species: "bot", Hat: "top hat"}, "shiny", ansi.Orange}, {"starting", Look{Species: "pup", Glasses: "round"}, "cosmic", ansi.Orange}, {"starting", Look{Species: "bean"}, "ghost", ansi.Orange}},

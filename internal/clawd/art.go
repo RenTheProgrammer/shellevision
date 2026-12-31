@@ -6,7 +6,7 @@ import (
 
 	"github.com/RenTheProgrammer/shellevision/internal/ansi"
 	"github.com/RenTheProgrammer/shellevision/internal/kit"
-	"github.com/RenTheProgrammer/shellevision/internal/transcript"
+	names "github.com/RenTheProgrammer/shellevision/internal/phase"
 )
 
 // The pixel style's drawings. Every picture is worked out from its frame number k, from 0 to loop.
@@ -108,9 +108,9 @@ func (p Pose) Draw() picture {
 	}
 	happy := kit.Among(mode, "cheering", "waving", "greeting") || kit.Among(mode, "ticking", "hatching", "dropping in") && k >= 24 ||
 		kit.Among(mode, "casting", "appearing") && k >= 40 || mode == "plumbing" && k >= 34
-	asleep, sits, cheers := mode == "sleeping", mode == transcript.WaitingForYou, mode == "cheering"
+	asleep, sits, cheers := mode == "sleeping", mode == names.WaitingForYou, mode == "cheering"
 	// he breathes and taps a foot
-	waits := kit.Among(mode, "working", "plumbing", "checking", "waiting", transcript.WaitingForAgents, "git", "searching code", "searching the web", "building")
+	waits := kit.Among(mode, "working", "plumbing", "checking", "waiting", names.WaitingForAgents, "git", "searching code", "searching the web", "building")
 	lift := kit.Btoi(walk%2 != 0 || (ghost || waits) && k%24 < 12) // he bobs as he walks; a ghost floats
 	if cheers {                                                    // he jumps
 		lift = 0

@@ -5,7 +5,7 @@ import (
 
 	"github.com/RenTheProgrammer/shellevision/internal/ansi"
 	"github.com/RenTheProgrammer/shellevision/internal/kit"
-	"github.com/RenTheProgrammer/shellevision/internal/transcript"
+	names "github.com/RenTheProgrammer/shellevision/internal/phase"
 )
 
 // canvas is what he uses in a scene.
@@ -182,7 +182,7 @@ func scenery(phase string, k, y int) *canvas {
 			rect(b[0], b[1]-fall, b[2], 2, []ansi.RGB{{196, 92, 66}, {178, 78, 56}, {208, 108, 78}}[n*5%3])
 		}
 		c.reach(min(16, bricks[min(laid, 14)][1]-1-k%3/2))
-	case transcript.WaitingForYou: // a speech bubble: dots, then a question mark
+	case names.WaitingForYou: // a speech bubble: dots, then a question mark
 		rect(25, 2, 11, 9, paper)
 		for _, corner := range []point{{25, 2}, {35, 2}, {25, 10}, {35, 10}} {
 			delete(c.things, corner)
@@ -200,7 +200,7 @@ func scenery(phase string, k, y int) *canvas {
 				dot(p.x+1, p.y-up, ansi.Orange)
 			}
 		}
-	case "waiting", transcript.WaitingForAgents:
+	case "waiting", names.WaitingForAgents:
 		c.hourglass(k)
 	case "sleeping": // z's float up
 		for n := range 2 {

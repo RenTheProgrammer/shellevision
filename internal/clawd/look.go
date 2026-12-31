@@ -226,3 +226,26 @@ func SeasonHat(now float64) string {
 	}
 	return ""
 }
+
+// Wardrobe lists what a look can be made of, the hats of the seasons included. Nothing ("") comes first.
+func Wardrobe() (species, hatNames, glassNames []string) {
+	hatNames, glassNames = []string{""}, []string{""}
+	for _, h := range heads {
+		species = append(species, h.name)
+	}
+	for _, h := range Hats {
+		hatNames = append(hatNames, h.name)
+	}
+	for _, g := range glasses {
+		glassNames = append(glassNames, g.name)
+	}
+	return species, append(hatNames, "witch", "santa"), glassNames
+}
+
+// Moods lists what can show besides his work.
+func Moods() []string { return append([]string{"", "tired"}, moments...) }
+
+// NewLook puts a look together by hand.
+func NewLook(species string, eyes, arms, legs int, hat, glasses string) Look {
+	return Look{Species: species, eyes: eyes, arms: arms, legs: legs, Hat: hat, Glasses: glasses}
+}

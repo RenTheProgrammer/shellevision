@@ -10,6 +10,7 @@ import (
 	"github.com/RenTheProgrammer/shellevision/internal/clawd"
 	"github.com/RenTheProgrammer/shellevision/internal/config"
 	"github.com/RenTheProgrammer/shellevision/internal/kit"
+	names "github.com/RenTheProgrammer/shellevision/internal/phase"
 	"github.com/RenTheProgrammer/shellevision/internal/transcript"
 )
 
@@ -97,7 +98,7 @@ func lineCard(a *transcript.Agent, width int, now float64, tick int, opts *Setti
 	if left > 3 {
 		action = a.Action()
 		if st == "waiting" {
-			action = transcript.WaitingForYou
+			action = names.WaitingForYou
 		}
 		action = ansi.Trunc(action, left)
 	}
@@ -123,7 +124,7 @@ func card(a *transcript.Agent, width int, now float64, tick int, opts *Settings,
 	case "done":
 		badge = ansi.Foreground(ansi.Green) + "✓ done" + ansi.Reset
 	case "waiting":
-		badge = ansi.Foreground(ansi.Amber) + "◌ " + transcript.WaitingForYou + ansi.Reset
+		badge = ansi.Foreground(ansi.Amber) + "◌ " + names.WaitingForYou + ansi.Reset
 	}
 	space := max(14, ansi.VisibleLen(badge)+2)
 	if inner < 34 { // only its sign

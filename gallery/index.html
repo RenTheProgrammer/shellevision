@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Clawd animation gallery</title>
+<meta name="claude:search" content="An interactive gallery of pixel-art animations of Clawd, the mascot in the agent-watch terminal dashboard. Every scene, reaction and mood plays in a small dark screen on an orange page. Pick one to enlarge it, change species, hat, glasses and colours, slow it down or step through its frames. Also a sprite viewer or character dress-up.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600&family=Pixelify+Sans:wght@500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#d97757,#4a2218);--ink:light-dark(#1d0f0a,#fbe9df);--field:light-dark(#fff4ec,#2c130c);--line:light-dark(#1d0f0a,#c98268);--screen:#18181b;--pick:#34d3be}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1720px;margin:auto;padding:clamp(20px,3vw,40px) max(16px,3vw) 64px}
+h1,h2,h3{font-family:"Pixelify Sans",ui-monospace,monospace;font-weight:600;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,5vw,50px)}h2{font-size:30px;margin-top:52px}
+p{margin:8px 0 0;max-width:68ch}
+.top{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:24px 32px;margin-top:24px;align-items:start}
+canvas{display:block;width:100%;image-rendering:pixelated;background:var(--screen)}
+#stage{border-radius:10px;aspect-ratio:44/26;width:min(100%,68vh*44/26)}
+.play{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:12px}
+.play input{flex:1 1 160px;height:44px;accent-color:var(--ink)}
+#now{font-size:26px;margin-top:16px}#when{min-height:3em}
+fieldset{border:0;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+legend{font:600 24px/1.1 "Pixelify Sans",monospace;padding:0;margin-bottom:12px}
+label{display:grid;gap:4px;font-size:14px;font-weight:600}
+select,button{font:16px Figtree,system-ui,sans-serif;color:var(--ink)}
+select,.play button,fieldset button{height:44px;border:2px solid var(--line);border-radius:8px;background:var(--field);padding:0 12px;width:100%}
+.play button,.play select{width:auto}
+.play button,fieldset button{font-weight:600;cursor:pointer}
+#play{min-width:88px}
+fieldset button{align-self:end;background:var(--ink);color:var(--bg)}
+:focus-visible{outline:3px solid var(--pick);outline-offset:3px}
+.tiles{display:grid;align-items:start;grid-template-columns:repeat(auto-fill,minmax(min(100%,clamp(200px,15vw,290px)),1fr));gap:20px;margin-top:18px}
+.tiles button{border:0;background:none;padding:0;text-align:left;cursor:pointer;display:block}
+.tiles canvas{aspect-ratio:44/26;border-radius:8px}
+.tiles button:hover canvas{box-shadow:0 0 0 3px var(--ink)}
+.tiles [aria-pressed=true] canvas{box-shadow:0 0 0 4px var(--pick)}
+.tiles b{display:block;margin-top:8px}.tiles span{display:block;font-size:14px;line-height:1.35}
+@media(min-width:1500px){fieldset{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:900px){.top{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:20px}.play input{order:9;flex-basis:100%}}
+@media(max-width:640px){  /* one column; the large one stays in sight */
+  .top,.top section{display:contents}
+  #stage{margin-top:16px}
+  .tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 12px}
+  h2{margin-top:36px}#when{min-height:0}#dress{margin-top:28px}
+}
+@media(max-width:640px) and (min-height:560px){#stage{position:sticky;top:8px;z-index:1;width:min(100%,34vh*44/26);margin-inline:auto;box-shadow:0 0 0 8px var(--bg)}html{scroll-padding-top:calc(34vh + 24px)}}
+@media(min-width:460px) and (max-width:640px){fieldset{grid-template-columns:repeat(3,minmax(0,1fr))}.tiles{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:340px){.play select{flex:1}select{padding:0 6px}}
+</style></head><body><main>
+<h1>Clawd animation gallery</h1>
+<p>Every pixel animation in agent-watch, drawn by the program itself. Choose one below to see it large.</p>
+<div class="top">
+<section aria-label="Selected animation">
+<canvas id="stage" role="img"></canvas>
+<div class="play">
+<button id="play" type="button">Pause</button><button id="back" type="button" aria-label="Previous frame">−1</button><button id="next" type="button" aria-label="Next frame">+1</button>
+<input id="frame" type="range" min="0" max="47" value="0" aria-label="Frame">
+<select id="speed" aria-label="Speed"><option value="0.25">¼ speed</option><option value="0.5">½ speed</option><option value="1" selected>Real speed</option><option value="2">2× speed</option></select>
+</div>
+<h3 id="now">Loading the art…</h3><p id="when"></p>
+</section>
+<fieldset id="dress"><legend>Dress him</legend></fieldset>
+</div>
+<h2>Scenes</h2><p>What he does while an agent works. The scene follows the agent's latest tool or command.</p><div class="tiles" id="scenes"></div>
+<h2>Reactions</h2><p>In the pane each one plays once, for 4 seconds. Here they repeat.</p><div class="tiles" id="reactions"></div>
+<h2>Moods</h2><p>These show on top of a scene. To try one on another scene, use Mood under "Dress him".</p><div class="tiles" id="moods"></div>
+</main>
+<script src="wasm_exec.js"></script>
+<script>
+(async () => {
+// The art is agent-watch's own code, compiled for the browser from Go. It sets up window.clawd.
+try {
+  const go = new Go(), answer = await fetch("gallery.wasm");
+  if (!answer.ok) throw new Error("gallery.wasm: " + answer.status);
+  const {instance} = await WebAssembly.instantiate(await answer.arrayBuffer(), go.importObject);
+  go.run(instance);
+} catch (e) {
+  document.getElementById("now").textContent = "The art didn't load";
+  document.getElementById("when").textContent = "Try to reload the page. (" + e.message + ")";
+  return;
+}
+const {loop: LOOP, height: ART_HEIGHT} = clawd, SCENE_W = clawd.width("working");
+const mod = (a, b) => (a % b + b) % b;
+// ---------- the gallery ----------
+const SCENES = [
+  ["running tests", "Running tests", "pytest, npm test, dotnet test and others"],
+  ["running tests", "A long test run", "The treadmill runs twice as fast after 30 seconds", "", 2],
+  ["writing code", "Writing code", "Editing or writing a file"],
+  ["writing tests", "Writing tests", "Editing or writing a test file"],
+  ["checking", "Checking", "Lint and type checks"],
+  ["reading", "Reading", "Reading a file, also with cat or sed"],
+  ["searching code", "Searching code", "grep, rg, find"],
+  ["searching the web", "Searching the web", "Web searches and web pages"],
+  ["git", "Git", "git and gh commands"],
+  ["building", "Building", "Builds and package installs"],
+  ["working", "Hammering", "Any other work, taking turns with the pipe"],
+  ["plumbing", "Fixing a pipe", "Any other work, taking turns with the hammer"],
+  ["waiting", "Waiting", "sleep, or waiting for subagents"],
+  ["waiting for you", "Waiting for you", "The main session has finished its turn"],
+  ["starting", "Starting", "Before the first tool call"],
+  ["sleeping", "Sleeping", "No activity for 10 minutes"]];
+const REACTIONS = [
+  ["casting", "Casting the spell", "The main session starts a subagent"],
+  ["appearing", "Appearing from light", "That subagent arrives, at the same moment"],
+  ["dropping in", "Dropping in", "An arrival when the main session has no card"],
+  ["hatching", "Hatching", "The other arrival without a main session card"],
+  ["cheering", "Cheering", "Tests passed"], ["falling", "Falling", "Tests failed"],
+  ["ticking", "Ticking a box", "A to-do is done"],
+  ["waving", "Waving goodbye", "The agent is done"], ["greeting", "Waving back", "A neighbour above is leaving"]];
+const MOODS = [
+  ["working", "Tired", "After an hour of work", "tired"], ["reading", "Hop", "A random moment, about every 90 seconds", "hop"],
+  ["checking", "Sneeze", "A random moment, about every 90 seconds", "sneeze"], ["searching code", "Glance and wink", "A random moment, about every 90 seconds", "glance"]];
+const ALL = [...SCENES, ...REACTIONS, ...MOODS].map(([mode, name, when, mood = "", pace = 1], id) => ({mode, name, when, mood, pace, id}));
+const cap = s => s[0].toUpperCase() + s.slice(1);
+const plain = list => list.map(v => [v, v ? cap(v) : "None"]);
+const FIELDS = [
+  ["species", "Species", plain(clawd.species)],
+  ["colour", "Colour", plain(clawd.colours)],
+  ["hat", "Hat", plain(clawd.hats).map(([v, name]) => [v, {witch: "Witch (late October)", santa: "Santa (December)"}[v] ?? name])],
+  ["glasses", "Glasses", plain(clawd.glasses)],
+  ["eyes", "Eyes", [["0", "Normal"], ["1", "Half asleep"], ["2", "Small"], ["3", "Bright"]]],
+  ["legs", "Legs", [["0", "Four"], ["1", "Two"], ["2", "Three"]]],
+  ["arms", "Arms", [["0", "Up"], ["1", "Down"], ["2", "Uneven"]]],
+  ["tier", "Rare kind", plain(clawd.tiers)],
+  ["mood", "Mood", plain(clawd.moods)]];
+const START = {species: "classic", colour: "orange", hat: "", glasses: "", eyes: "0", legs: "0", arms: "0", tier: "", mood: "", pick: 0, speed: "1"};
+const $ = id => document.getElementById(id), WIDE = 44, HIGH = 26, FPS = 12.5;
+const state = {...START};
+let clock = 0, playing = !matchMedia("(prefers-reduced-motion: reduce)").matches, last = 0;
+const cache = new Map(), screens = [];
+
+function picture(mode, k, mood) {
+  const key = [mode, k, mood, ...FIELDS.slice(0, -1).map(f => state[f[0]])].join("|");
+  if (cache.has(key)) return cache.get(key);
+  if (cache.size > 3000) cache.clear();
+  const look = {...state, eyes: +state.eyes, arms: +state.arms, legs: +state.legs};
+  const c = document.createElement("canvas"); c.width = clawd.width(mode); c.height = ART_HEIGHT;
+  const g = c.getContext("2d"), data = new ImageData(clawd.draw(look, mode, k, mood), c.width, c.height);
+  g.putImageData(data, 0, 0); cache.set(key, c);
+  return c;
+}
+function show(canvas, item, mood) {
+  const beat = Math.floor(clock * item.pace), k = mod(beat, item.mode === "greeting" ? 24 : LOOP), g = canvas.getContext("2d");
+  if (canvas.width !== WIDE) { canvas.width = WIDE; canvas.height = HIGH; }
+  const reacts = item.id >= SCENES.length && item.id < SCENES.length + REACTIONS.length || item.mode === "sleeping";
+  const img = picture(item.mode, k, reacts ? "" : mood);
+  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, WIDE, HIGH);
+  let x = 4;
+  if (clawd.walks(item.mode)) {  // to and fro; the picture is turned round on the way back
+    const track = WIDE - img.width, p = mod(Math.floor(clock * .74), 2 * track);
+    x = p < track ? p : 2 * track - p;
+    if (p >= track) { g.setTransform(-1, 0, 0, 1, 2 * x + img.width, 0); }
+  }
+  g.drawImage(img, x, 1);
+}
+function draw() {
+  const item = ALL[state.pick];
+  show($("stage"), item, state.mood);
+  for (const s of screens) if (s.seen) show(s.canvas, s.item, s.item.mood);
+  $("frame").value = mod(Math.floor(clock * item.pace), LOOP);
+}
+function tick(now) {
+  const step = Math.min(200, now - last) / 1000 * FPS * state.speed; last = now;
+  if (playing) { const was = Math.floor(clock * 2); clock += step; if (Math.floor(clock * 2) !== was) draw(); }
+  requestAnimationFrame(tick);
+}
+function refresh() {
+  const item = ALL[state.pick]; state.name = item.name;
+  $("now").textContent = item.name; $("when").textContent = item.when + ".";
+  $("stage").setAttribute("aria-label", "Clawd: " + item.name);
+  $("play").textContent = playing ? "Pause" : "Play"; $("speed").value = state.speed;
+  for (const [id] of FIELDS) $(id).value = state[id];
+  for (const s of screens) s.button.setAttribute("aria-pressed", s.item.id === state.pick);
+  try { localStorage.setItem("clawd-gallery", JSON.stringify(state)); } catch {}
+  draw();
+}
+function restore(saved) {
+  if (saved?.body) saved = {colour: saved.body, ...saved};  // its name in an earlier version
+  for (const [id, , options] of FIELDS) if (options.some(o => o[0] === saved?.[id])) state[id] = saved[id];
+  const found = ALL.find(item => item.name === saved?.name);  // by name, because the list may grow
+  if (found) state.pick = found.id;
+  if (["0.25", "0.5", "1", "2"].includes(saved?.speed)) state.speed = saved.speed;
+}
+
+$("dress").insertAdjacentHTML("beforeend", FIELDS.map(([id, name, options]) =>
+  `<label>${name}<select id="${id}">${options.map(([v, text]) => `<option value="${v}">${text}</option>`).join("")}</select></label>`).join("")
+  + `<button id="random" type="button">Surprise me</button>`);
+const watcher = new IntersectionObserver(list => { for (const x of list) screens.find(s => s.canvas === x.target).seen = x.isIntersecting; draw(); }, {rootMargin: "100px"});
+for (const [i, item] of ALL.entries()) {
+  const box = $(i < SCENES.length ? "scenes" : i < SCENES.length + REACTIONS.length ? "reactions" : "moods");
+  box.insertAdjacentHTML("beforeend", `<button type="button" id="tile-${i}"><canvas aria-hidden="true"></canvas><b>${item.name}</b><span>${item.when}</span></button>`);
+  const button = $("tile-" + i), canvas = button.firstElementChild;
+  screens.push({item, button, canvas, seen: false}); watcher.observe(canvas);
+  button.addEventListener("click", () => {
+    state.pick = i; state.mood = item.mood; clock = 0; refresh();
+    if ($("stage").getBoundingClientRect().top < 0) $("stage").scrollIntoView({block: "start", behavior: playing ? "smooth" : "auto"});
+  });
+}
+for (const [id] of FIELDS) $(id).addEventListener("change", e => { state[id] = e.target.value; refresh(); });
+$("speed").addEventListener("change", e => { state.speed = e.target.value; refresh(); });
+$("play").addEventListener("click", () => { playing = !playing; refresh(); });
+const jump = k => { playing = false; const item = ALL[state.pick]; clock = Math.max(0, k) / item.pace + .001; refresh(); };
+$("frame").addEventListener("input", e => jump(+e.target.value));
+$("back").addEventListener("click", () => jump(mod(Math.floor(clock * ALL[state.pick].pace) - 1, LOOP)));
+$("next").addEventListener("click", () => jump(mod(Math.floor(clock * ALL[state.pick].pace) + 1, LOOP)));
+$("random").addEventListener("click", () => {
+  for (const [id, , options] of FIELDS) if (id !== "mood") state[id] = options[Math.floor(Math.random() * options.length)][0];
+  if (Math.random() < .7) state.tier = "";
+  refresh();
+});
+try { restore(JSON.parse(localStorage.getItem("clawd-gallery"))); } catch {}
+const hot = window.claude?.hot;
+hot?.snapshot?.(() => state);
+if (hot?.ready) hot.ready(d => { restore(d); refresh(); });
+refresh();
+for (const s of screens) show(s.canvas, s.item, s.item.mood);  // also those further down
+requestAnimationFrame(now => { last = now; tick(now); });
+})();
+</script></body></html>

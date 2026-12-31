@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	names "github.com/RenTheProgrammer/shellevision/internal/phase"
 	"github.com/RenTheProgrammer/shellevision/internal/testkit"
 )
 
@@ -78,9 +79,9 @@ func TestSessionStatus(t *testing.T) {
 		helpers       bool
 		status, scene string
 	}{
-		{busy, "busy", false, "running", "searching the web"}, {over, "idle", false, "waiting", WaitingForYou}, {over, "", false, "waiting", WaitingForYou}, {busy, "", false, "running", "searching the web"},
-		{busy, "waiting", false, "waiting", WaitingForYou}, {busy, "waiting", true, "waiting", WaitingForYou}, {over, "idle", true, "running", WaitingForAgents}, {over, "", true, "running", WaitingForAgents},
-		{busy, "idle", false, "waiting", WaitingForYou}, {[]string{testkit.Typed(testkit.TestNow-900, "x"), testkit.Used(testkit.TestNow-800, "Read", nil)}, "busy", false, "running", "reading"},
+		{busy, "busy", false, "running", "searching the web"}, {over, "idle", false, "waiting", names.WaitingForYou}, {over, "", false, "waiting", names.WaitingForYou}, {busy, "", false, "running", "searching the web"},
+		{busy, "waiting", false, "waiting", names.WaitingForYou}, {busy, "waiting", true, "waiting", names.WaitingForYou}, {over, "idle", true, "running", names.WaitingForAgents}, {over, "", true, "running", names.WaitingForAgents},
+		{busy, "idle", false, "waiting", names.WaitingForYou}, {[]string{testkit.Typed(testkit.TestNow-900, "x"), testkit.Used(testkit.TestNow-800, "Read", nil)}, "busy", false, "running", "reading"},
 	} {
 		a := sessionOf(c.state, c.lines...)
 		a.Helpers = c.helpers

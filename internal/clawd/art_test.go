@@ -5,11 +5,11 @@ import (
 
 	"github.com/RenTheProgrammer/shellevision/internal/ansi"
 	"github.com/RenTheProgrammer/shellevision/internal/golden"
-	"github.com/RenTheProgrammer/shellevision/internal/transcript"
+	names "github.com/RenTheProgrammer/shellevision/internal/phase"
 )
 
 func TestEveryPictureFits(t *testing.T) {
-	scenes := []string{"running tests", "writing code", "writing tests", "checking", "reading", "starting", "working", "plumbing", "searching the web", "searching code", "git", "building", "waiting", transcript.WaitingForYou, transcript.WaitingForAgents,
+	scenes := []string{"running tests", "writing code", "writing tests", "checking", "reading", "starting", "working", "plumbing", "searching the web", "searching code", "git", "building", "waiting", names.WaitingForYou, names.WaitingForAgents,
 		"cheering", "falling", "waving", "greeting", "dropping in", "hatching", "casting", "appearing", "ticking", "sleeping"}
 	hatNames, glassNames := []string{"", "santa", "witch"}, []string{""}
 	for _, h := range Hats {
