@@ -1668,7 +1668,27 @@ def clawd(a, width, tick, accent, opts, act=None, now=None):
     return [clip(" " * x + l + part + s + RESET, width) for l, part, s in zip(left, drawn, side)]
 
 
-def card(a, width, now, tick, opts):
+# How much a card tells, by level: when not all cards fit in the pane, all of them get shorter.
+# 0: everything; 1: one line of the goal, no to-do list; 2: only who, Clawd and the current action; 3: without Clawd;
+# 4: one line without a frame. LAYOUTS are tried in this order: the level, and the fewest columns for a card when
+# several stand side by side.
+LAYOUTS = ((0, 54), (0, 44), (1, 54), (1, 44), (2, 44), (2, 36), (3, 36), (4, 60))
+
+def line_card(a, width, now, tick, opts):
+    """A whole agent in one line."""
+    accent, st = type_look(a.kind, opts)[0][0], a.status(now)
+    mark, colour = {"running": (SPIN[tick % len(SPIN)], accent), "done": ("✓", GREEN)}.get(st, ("◌", AMBER))
+    since = ago(now - a.last_ts) if a.last_ts else ""
+    title = trunc(a.title, max(8, min(28, width // 2)))
+    left = width - len(title) - len(since) - 6
+    action = trunc(WAITING if st == "waiting" else a.action(), left) if left > 3 else ""
+    line = (fg(*colour) + mark + " " + BOLD + fg(*INK) + title + RESET + "  " + fg(*MUTED) + action
+            + " " * max(1, left - len(action) + 2) + fg(*FAINT) + since + RESET)
+    return [clip(line, width)]
+
+def card(a, width, now, tick, opts, level=0):
+    if level == 4:
+        return line_card(a, width, now, tick, opts)
     grad, label = type_look(a.kind, opts)
     accent = grad[0]
     st = a.status(now)
@@ -1683,31 +1703,37 @@ def card(a, width, now, tick, opts):
         badge = fg(*AMBER) + "◌ " + WAITING + RESET
     else:
         badge = fg(*AMBER) + "◌ idle" + RESET
-    title = BOLD + fg(*INK) + trunc(a.title, inner - max(14, vis_len(badge) + 2)) + RESET
+    if inner < 34:  # only its sign
+        badge = clip(badge, 1) if vis_len(badge) <= 1 else re.match(r"(?:\x1b\[[0-9;]*m)*.", badge)[0] + RESET
+    title = BOLD + fg(*INK) + trunc(a.title, inner - max(14 if inner >= 34 else 0, vis_len(badge) + 2)) + RESET
     lines.append(title + " " * max(1, inner - vis_len(title) - vis_len(badge)) + badge)
     tier = agent_tier(a, opts) if opts.clawd else None
     rare = f" ✦ {tier}" if tier else ""
     kind = trunc(label, inner - len(rare))
     model = a.meta.get("model", "").replace("claude-", "")
     elapsed = ago((a.last_ts if st != "running" else now) - a.started) if a.started else "–"
-    if len(f"{kind}{rare}  ·  {model}  ·  {elapsed}") < inner:
+    if model and len(f"{kind}{rare}  ·  {model}  ·  {elapsed}") < inner:
         elapsed = f"{model}  ·  {elapsed}"  # on a narrow card, the time matters more than the model
     sub = fg(*accent) + kind + (paint(rare, tier, 0, 0, tick) if tier else "") + RESET
     if len(f"{kind}{rare}  ·  {elapsed}") <= inner:
-        sub += fg(*MUTED) + f"  ·  {elapsed}  ·  {a.tools} tool calls" + RESET
+        calls = f"  ·  {a.tools} tool calls"
+        sub += fg(*MUTED) + f"  ·  {elapsed}" + (calls if len(f"{kind}{rare}  ·  {elapsed}{calls}") <= inner else "") + RESET
     lines.append(sub)
     goal = a.goal()
-    if goal:
-        for gl in wrap(goal, inner, 2):
+    if goal and level < 2:
+        for gl in wrap(goal, inner, 2 - level):
             lines.append(ITAL + fg(*MUTED) + gl + RESET)
-    lines.append("")
-    act = pixel_act(a, now, opts)
-    if act or (st in ("running", "waiting") and opts.clawd):
+    act = pixel_act(a, now, opts) if level < 3 else None
+    if level < 2 or (level == 2 and opts.clawd):  # a tall image reaches into this line
+        lines.append("")
+    if level < 3 and (act or (st in ("running", "waiting") and opts.clawd)):
         lines.extend(clawd(a, inner, tick, accent, opts, act, now))
     # progress
     p = a.progress()
     bw = inner - 12
-    if st == "done":
+    if level >= 2:
+        pass
+    elif st == "done":
         lines.append(bar(bw, 1.0, (GREEN, GREEN), tick) + fg(*GREEN) + "  100%" + RESET)
     elif p:
         frac, d, n = p
@@ -1717,16 +1743,16 @@ def card(a, width, now, tick, opts):
         lines.append(shimmer(min(bw, inner - 2 - len(phase)), grad, tick) + fg(*MUTED) + "  " + phase + RESET)
     # current work
     cur = a.current()
-    if cur and st != "done":
+    if cur and st != "done" and level < 2:
         lines.append(fg(*INK) + "▸ " + trunc(cur, inner - 2) + RESET)
     act = a.action()
     since = ago(now - a.last_ts) + " ago" if a.last_ts else ""
     lines.append(fg(*MUTED) + "  " + trunc(act, inner - 4 - len(since)) + RESET +
                  " " * max(1, inner - 2 - min(len(act), inner - 4 - len(since)) - len(since)) + fg(*FAINT) + since + RESET)
-    if a.tests:
+    if a.tests and level < 2:
         lines.append(fg(*FAINT) + "  last tests  " + RESET + fg(*MUTED) + a.tests[-1] + RESET)
     # to-do list (compact)
-    if a.todos and st != "done":
+    if a.todos and st != "done" and level == 0:
         shown = 0
         for t in a.todos:
             s = t.get("status")
@@ -1766,11 +1792,21 @@ def wrap(text, width, max_lines):
     return out
 
 
-def header(width, agents, now, big, opts, project=None):
+def header(width, agents, now, big, opts, project=None, short=False):
+    """short: one line, for a low pane."""
     running = sum(1 for a in agents if a.status(now) == "running")
     title = "Agents"
-    stats = (os.path.basename(project.rstrip("/")) + " · " if project else "") + f"{running} running · " + (f"{len(agents)} shown" if opts.show_all else f"{len(agents) - running} hidden")
+    counted = f"{running} running · " + (f"{len(agents)} shown" if opts.show_all else f"{len(agents) - running} hidden")
+    stats = [(os.path.basename(project.rstrip("/")) + " · " if project else "") + counted, counted, f"{running} running"]
+    fit = lambda room, *texts: next((t for t in texts if len(t) <= room), "")  # the longest that fits
     clock = datetime.now().strftime("%H:%M:%S")
+    keys = f"a: {'running only' if opts.show_all else 'show all'}  ·  q to quit"
+    big = big and not short and 1 + 2 * len(title) + 3 + len(stats[1]) <= width
+    stats = fit(width - 1 - len(title) * (2 if big else 1) - 3, *stats)
+    if short:
+        left = width - 1 - len(title) - 3 - len(stats) - 3
+        return [" " + BOLD + fg(*INK) + title + RESET + fg(*MUTED) + "   " + stats + RESET
+                + "   " * (left > 0) + fg(*FAINT) + fit(left, f"{clock}  ·  {keys}", keys, clock) + RESET]
     lines = []
     if big:
         # kitty text sizing protocol (OSC 66): double-size text spanning two rows
@@ -1778,9 +1814,36 @@ def header(width, agents, now, big, opts, project=None):
         lines.append("")
     else:
         lines.append(" " + BOLD + fg(*INK) + title + RESET + fg(*MUTED) + "   " + stats + RESET)
-    lines.append(" " + fg(*FAINT) + clock + f"  ·  a: {'running only' if opts.show_all else 'show all'}  ·  q to quit" + RESET)
+    lines.append(" " + fg(*FAINT) + fit(width - 1, f"{clock}  ·  {keys}", keys, clock) + RESET)
     lines.append("")
     return lines
+
+
+def layout(cards, width, height, now, tick, opts):
+    """The cards side by side where the pane is wide, and as long as fits: the first level at which all are visible."""
+    if not cards:
+        return []
+    hidden = 0
+    for level, narrowest in LAYOUTS:
+        across = max(1, min(len(cards), (width - 1) // (narrowest + 1)))
+        wide = max(20, (width - 1) // across - 1)
+        columns = [[] for _ in range(across)]  # every card keeps its column, whatever the others' heights
+        for n, a in enumerate(cards):
+            columns[n % across] += [*card(a, wide, now, tick, opts, level), *([""] if level < 2 else [])]
+        tall = max(map(len, columns))
+        if tall - (level < 2) <= height:
+            break
+    else:  # even as single lines there are too many
+        rows = max(1, height - 1)
+        hidden = len(cards) - sum(min(rows, len(c)) for c in columns)
+        columns, tall = [c[:rows] for c in columns], rows
+    out = []
+    for row in range(tall):
+        line = "".join(" " + (c[row] + " " * (wide - vis_len(c[row])) if row < len(c) else " " * wide) for c in columns)
+        out.append(line if line.strip() else "")
+    if hidden:
+        out.append(fg(*FAINT) + clip(f"  … {hidden} more (make the pane larger)", width) + RESET)
+    return out
 
 
 def frame(agents, width, height, tick, big, opts, project=None, note=None, sessions=()):
@@ -1794,23 +1857,20 @@ def frame(agents, width, height, tick, big, opts, project=None, note=None, sessi
     # who has just finished stays until he has waved
     waving = [a for a in agents if a.status(now) == "done" and pixel_act(a, now, opts)]
     visible = [a for a in agents if opts.show_all or a.status(now) == "running" or a in waving]
-    shown = sorted(visible, key=lambda a: (0 if a in waving else order[a.status(now)], -(a.last_ts or 0)))
+    shown = sorted(visible, key=lambda a: (0 if a in waving else order[a.status(now)],
+                                            # those at work keep their places, and new ones join at the end
+                                            (a.started or now, a.id) if a.status(now) == "running" else (-(a.last_ts or 0), a.id)))
     if draws_pixels(opts):
         opts.sprites.meet([*sessions, *shown], now)
-    out = header(width, agents, now, big, opts, project)
-    cw = max(40, width - 2)
     cards = [*sessions, *shown]
-    for n, a in enumerate(cards):
-        c = card(a, cw, now, tick, opts)
-        if len(out) + len(c) > height and len(out) > 4:
-            out.append(fg(*FAINT) + f"  … {len(cards) - n} more (make the pane taller)" + RESET)
-            break
-        out.extend(" " + l for l in c)
-        out.append("")
+    out = header(width, agents, now, big, opts, project, short=height < 24)
+    below = []
     if not shown:
         text = note or "No subagents in this project recently." if note or opts.show_all else (
             f"No agents running · {'use --done' if opts.once else 'press a'} to see the last {opts.hours:g} h")
-        out.extend(fg(*MUTED) + "  " + l + RESET for l in wrap(text, width - 2, 2))
+        below = [fg(*MUTED) + "  " + l + RESET for l in wrap(text, width - 2, 2)]
+    out.extend(layout(cards, width, height - len(out) - len(below), now, tick, opts))
+    out.extend(below)
     return out[:height]
 
 

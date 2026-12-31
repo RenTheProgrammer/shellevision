@@ -1053,6 +1053,49 @@ class MainSession(unittest.TestCase):
         old, new = self.put("old"), self.put("new"); os.utime(old, (1, self.now - 60)); self.assertEqual(self.found(), {"new": None})
         os.utime(new, (1, 9)); os.utime(old, (1, 8)); self.assertEqual(self.found(), {}); self.assertEqual(self.found([self.other]), {})
 
+class Responsive(MainSession):
+    """The pane shows every card at any size: side by side when wide, shorter when low."""
+    for _name in [n for n in dir(MainSession) if n.startswith("test_")]: locals()[_name] = None
+    del _name
+    def cards(self, n): return [self.session(self.human("please fix"), self.tool("Read", 2), state="busy")], [agent(f"job{i}", list(TOOLS)[i % len(TOOLS)], todos=TODOS if i % 2 else None) for i in range(n)]
+    def lines(self, w, h, n, big=False, **o):
+        s, a = self.cards(n); return [strip(re.sub("\x1b]66;s=2;(.*?)\x07", r"\1\1", x)) for x in aw.frame(a, w, h, 0, big, aw.Options(**o), project="/p/a-long-project-name", sessions=s)]
+    def test_fits_every_size(self):
+        for w in (24, 30, 41, 46, 60, 80, 109, 111, 200, 320):
+            for h in (3, 6, 10, 16, 23, 24, 40, 90):
+                for n in (0, 1, 3, 7):
+                    for o in ({}, {"clawd": False}, {"clawd_size": "large", "big": True}):
+                        ls = self.lines(w, h, n, **o); self.assertLessEqual(len(ls), h); self.assertLessEqual(max(map(len, ls)), w, (w, h, n, o))
+                        text = "\n".join(ls); seen = 1 + sum(f"job{i}" in text for i in range(n)); more = re.search(r"… (\d+) more", text)
+                        if h > 3: self.assertEqual(seen + int(more[1] if more else 0), n + 1, (w, h, n, o))
+                        for l in ls: self.assertEqual(l.count("╭"), l.count("╮")); self.assertEqual(l.count("│") % 2, 0)
+    def test_uses_the_room(self):
+        self.assertEqual(self.lines(80, 200, 3)[3].count("╭"), 1); self.assertEqual(self.lines(130, 200, 3)[3].count("╭"), 2)
+        wide = self.lines(200, 20, 3); self.assertEqual(wide[1].count("╭"), 4); self.assertIn("job0", wide[2]); self.assertIn("please fix", "\n".join(wide))
+        self.assertEqual(self.lines(200, 50, 0)[3].count("╭"), 1)  # a single card takes the whole width
+        self.assertNotIn("more", "\n".join(self.lines(70, 12, 7))); self.assertIn("4 more", "\n".join(self.lines(70, 6, 7)))
+    def test_less_and_less(self):
+        sizes = [sum(bool(x.strip("│ ")) for x in map(strip, aw.card(agent("n", todos=TODOS), 60, self.now, 0, aw.Options(), level))) for level in range(5)]
+        self.assertEqual(sizes, sorted(sizes, reverse=True)); self.assertEqual(len(set(sizes)), 5); self.assertEqual(sizes[-1], 1)
+        for level in range(5):
+            for w in (22, 30, 44, 100):
+                for a in (agent("a title that is long enough to be cut", "running tests", todos=TODOS), agent("d", handback=True), agent("i", age=700), self.session(self.human("x"), self.end(9))):
+                    got = {aw.vis_len(x) for x in aw.card(a, w, self.now, 5, aw.Options(), level)}; self.assertLessEqual(max(got), w); self.assertEqual(len(got) == 1 or level == 4, True, (level, w, got))
+    def test_header_drops_what_does_not_fit(self):
+        head = lambda w, **k: strip(" / ".join(aw.header(w, [agent("a")], self.now, False, aw.Options(), "/p/project-name", **k)))
+        self.assertIn("project-name · 1 running · 0 hidden", head(80)); self.assertNotIn("project", head(34)); self.assertIn("1 running · 0 hidden", head(34)); self.assertIn("q to quit", head(34)); self.assertNotIn("…", head(24)); self.assertIn("1 running", head(24))
+        self.assertEqual(len(aw.header(100, [], self.now, True, aw.Options(), None, short=True)), 1)
+    def test_images_side_by_side(self):
+        c = aw.Sprites(); c.cell = (10, 20); s, a = self.cards(3)
+        for w, h, columns in ((200, 24, 4), (70, 40, 1)):
+            lines, g = c.flush(aw.frame(a, w, h, 0, False, aw.Options(rare_rate=0, clawd_style="pixel", sprites=c), sessions=s), h)
+            at = re.findall(r"\x1b\[(\d+);(\d+)H\x1b_Ga=p", g); self.assertEqual(len(at), 4); self.assertEqual(len({int(x) // (w // columns) for _, x in at}), columns)
+        self.assertEqual(c.flush(aw.frame(a, 70, 8, 0, False, aw.Options(clawd_style="pixel", sprites=c), sessions=s), 8)[1].count("a=p,"), 0); self.assertEqual(c.live, set())
+    def test_places_stay(self):
+        a = [agent(f"job{i}") for i in range(4)]; order = lambda: re.findall(r"job\d", strip("\n".join(aw.frame(a, 80, 999, 0, False, aw.Options()))))
+        for i, x in enumerate(a): x.started = self.now - 100 + i
+        first = order(); a[2].last_ts = self.now; self.assertEqual(order(), first); self.assertEqual(first, ["job0", "job1", "job2", "job3"])
+
 class MainSwitch(Isolated):
     def test_config_and_flag(self):
         self.assertIs(self.run_main().main, True); self.assertIs(self.run_main("--no-main").main, False)
