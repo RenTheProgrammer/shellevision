@@ -14,9 +14,9 @@ import (
 // version is set by scripts/build.sh; a program built in another way is "dev", and doesn't look for updates.
 var version = "dev"
 
-const installer = "curl -fsSL https://raw.githubusercontent.com/RenTheProgrammer/agent-watch/main/install.sh | sh"
+const installer = "curl -fsSL https://raw.githubusercontent.com/RenTheProgrammer/shellevision/main/install.sh | sh"
 
-var releases = "https://github.com/RenTheProgrammer/agent-watch/releases"
+var releases = "https://github.com/RenTheProgrammer/shellevision/releases"
 
 func init() {
 	if info, ok := debug.ReadBuildInfo(); ok && version == "dev" && isRelease(info.Main.Version) { // go install ...@v1.2.3

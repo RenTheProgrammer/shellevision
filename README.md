@@ -1,13 +1,13 @@
-# agent-watch
+# shellevision
 
-A live, read-only terminal dashboard of Claude Code subagents: each agent's goal, progress, current work and status, with a Clawd that acts out what it is doing.
+Television for your shell, and the show is your coding agents. The program is called `agent-watch`. It is a live, read-only dashboard of Claude Code subagents: each agent's goal, progress, current work and status, with a Clawd that acts out what it is doing.
 
 One program file, for Linux and macOS.
 
 ## Install
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/RenTheProgrammer/agent-watch/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/RenTheProgrammer/shellevision/main/install.sh | sh
 ```
 
 This puts the latest release in `~/.local/bin`, after checking its checksum. Run it again to update. `AGENT_WATCH_DIR` chooses another folder and `AGENT_WATCH_VERSION` a certain release.
@@ -17,11 +17,11 @@ Once a day a running agent-watch asks GitHub for the name of the latest release,
 Or build it, with [Go](https://go.dev/dl/) 1.26 or newer:
 
 ```sh
-git clone https://github.com/RenTheProgrammer/agent-watch && cd agent-watch
-go build        # makes ./agent-watch
+git clone https://github.com/RenTheProgrammer/shellevision && cd shellevision
+go build -o agent-watch .
 ```
 
-The result needs nothing else, so it can be copied to any machine with the same system. For another one: `GOOS=darwin GOARCH=arm64 go build`.
+The result needs nothing else, so it can be copied to any machine with the same system. For another one: `GOOS=darwin GOARCH=arm64 go build -o agent-watch .`.
 
 ## Run
 
@@ -73,3 +73,7 @@ GitHub then tests it, builds it for Linux and macOS, and publishes a release. It
 | `kitty.go`, `tmux.go` | opening, following and moving a split |
 | `update.go` | looking for a newer release |
 | `install.sh`, `scripts/` | installing, building and release notes |
+
+## License
+
+[MIT](LICENSE). This is an unofficial project, not made or endorsed by Anthropic. Clawd is Anthropic's mascot; the license covers this code, not him.

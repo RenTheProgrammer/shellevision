@@ -1,7 +1,7 @@
 #!/bin/sh
 # Installs or updates agent-watch: the latest release, checked against its checksum.
 #
-#   curl -fsSL https://raw.githubusercontent.com/RenTheProgrammer/agent-watch/main/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/RenTheProgrammer/shellevision/main/install.sh | sh
 #
 # AGENT_WATCH_DIR      where to put it (default: ~/.local/bin)
 # AGENT_WATCH_VERSION  a certain release, such as v1.2.3 (default: the latest)
@@ -14,7 +14,7 @@ fail() {
 
 # In a function, so that a download that breaks off halfway runs nothing.
 main() {
-	releases=${AGENT_WATCH_RELEASES:-https://github.com/RenTheProgrammer/agent-watch/releases}
+	releases=${AGENT_WATCH_RELEASES:-https://github.com/RenTheProgrammer/shellevision/releases}
 	dir=${AGENT_WATCH_DIR:-$HOME/.local/bin}
 	if [ -n "${AGENT_WATCH_VERSION:-}" ]; then
 		from=$releases/download/$AGENT_WATCH_VERSION

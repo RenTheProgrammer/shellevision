@@ -1,4 +1,4 @@
-module github.com/RenTheProgrammer/agent-watch
+module github.com/RenTheProgrammer/shellevision
 
 go 1.26.0
 
