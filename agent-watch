@@ -881,7 +881,7 @@ def sparkle(col, row, tick):
 ART_W, ART_H = 26, 22  # the drawing, in art pixels; the feet stand on the last row
 ART_TOP = -2           # the first row: on the treadmill he stands higher
 SCENE_W = 36           # with room in front of him for what he works at
-WALKS = ("reading", "starting", "working")
+WALKS = ("reading", "starting")
 LOOP = 48              # art frames before everything repeats, so the terminal gets each one only once
 MAX_IMAGES = 1500      # then they are all deleted and sent again when needed
 EYE, WHITE, GOLD = (38, 30, 30), (255, 255, 255), (244, 196, 72)
@@ -938,6 +938,12 @@ def scenery(phase, k, y):
         for i in range(x, x + w):
             for j in range(y, y + h):
                 things[i, j] = colour
+
+    def toolbox(x, y, w=6):
+        rect(x + 1, y - 1, w - 2, 1, (142, 147, 162))
+        rect(x, y, w, 4, (204, 62, 54))
+        rect(x, y + 1, w, 1, (142, 40, 36))
+        rect(x + w // 2 - 1, y + 1, 2, 1, GOLD)
 
     if phase in ("running tests", "falling"):  # a treadmill
         rect(1, 20, 29, 1, (74, 77, 88))
@@ -1157,14 +1163,59 @@ def scenery(phase, k, y):
             rect(19, top + line, 3, 1, (170, 166, 156))
         if k % 24 < 6:  # he turns a page
             rect((21, 19, 17, 15)[k % 24 * 4 // 6], top - 3, 1, 5, WHITE)
-    elif phase == "working":  # a toolbox
-        hand, top = y + 5, y + 7 + k // 6 % 2
-        rect(20, top, 1, 2, (142, 147, 162))
-        rect(23, top, 1, 2, (142, 147, 162))
-        rect(20, top, 4, 1, (142, 147, 162))
-        rect(18, top + 1, 8, 4, (204, 62, 54))
-        rect(18, top + 2, 8, 1, (142, 40, 36))
-        rect(21, top + 2, 2, 1, GOLD)
+    elif phase == "working":  # he hammers nails into a plank, two per loop
+        toolbox(27, 18)
+        rect(24, 15, 12, 2, (176, 124, 78))
+        rect(24, 16, 12, 1, (150, 104, 66))
+        rect(24, 17, 2, 5, (112, 76, 48))
+        rect(34, 17, 2, 5, (112, 76, 48))
+        second, since = divmod(k, 24)
+        blow, swing = divmod(since, 8)
+        nail, top = (29, 32)[second], 15 - (5, 4, 2, 1)[blow + (swing in (5, 6, 7))]
+        if second:
+            things[29, 14] = (190, 196, 210)
+        rect(nail, top, 1, 15 - top, (190, 196, 210))
+        steel, wood = (104, 108, 122), (204, 160, 100)
+        if swing in (5, 6):  # it hits
+            hand = top - 3
+            rect(24, hand, nail - 24, 1, wood)
+            rect(nail - 1, top - 4, 3, 4, steel)
+            if swing == 5:
+                for x, up in ((-3, 1), (3, 1), (-2, 3), (4, 3)):
+                    things[min(35, nail + x), top - up + 1] = GOLD
+        else:  # and goes up again
+            hand = 9 if swing in (4, 7) else 6
+            for n in range(4):
+                things[24 + n, hand - 1 - n] = wood
+            rect(26, hand - 6, 4, 3, steel)
+            rect(26, hand - 6, 4, 1, (142, 147, 162))
+    elif phase == "plumbing":  # he tightens a leaking pipe until it is dry
+        steel, light, dark, water = (128, 142, 158), (176, 190, 204), (92, 104, 120), (108, 176, 255)
+        rect(30, ART_TOP, 4, ART_H - ART_TOP, steel)
+        rect(30, ART_TOP, 1, ART_H - ART_TOP, light)
+        rect(33, ART_TOP, 1, ART_H - ART_TOP, dark)
+        rect(29, 8, 6, 4, steel)
+        rect(29, 8, 6, 1, light)
+        rect(29, 11, 6, 1, dark)
+        toolbox(24, 18, 5)
+        dry = k >= 34
+        for n in range(6 if k < 16 else 4 if k < 26 else 2):  # the leak gets smaller
+            age = (k + n * 3) % 9
+            if not dry:
+                x, down = (29 - (age + 1) // 3, 35)[n % 2], 11 + age * age // 7
+                rect(x, min(20, down), 1, 2, water)
+        wet = min(6, 2 + k // 5) if k < 40 else max(0, 6 - (k - 40))
+        rect(35 - wet, 21, wet, 1, water)
+        turn = 0 if dry else (0, 1, 2, 3, 4, 3, 2, 1)[k // 2 % 8]  # the wrench goes up and down
+        hand = 8 + turn
+        for x in range(24, 29):
+            rect(x, round(hand + (10 - hand) * (x - 23) / 5), 1, 2, (214, 72, 60))
+        rect(27, 8, 2, 1, (190, 196, 210))
+        rect(27, 11, 2, 1, (190, 196, 210))
+        rect(28, 9, 1, 2, (190, 196, 210))
+        if dry and k % 6 < 4:  # it shines
+            for spot in ((28, 5), (35, 6), (35, 13), (28, 14)):
+                things[spot[0], spot[1] - k % 6 // 2] = GOLD
     return things, hand
 
 @lru_cache(maxsize=256)
@@ -1173,9 +1224,9 @@ def pixel_art(his, tier, k, mode, body, accent, mood=""):
     mood: "tired", one of MOMENTS or ""."""
     grid, ghost, runs = {}, tier == "ghost", mode in ("running tests", "falling")
     walk = step = k % 4 if runs else k // 3 % 4 if mode in WALKS or (mode == "waving" and k >= 24) else 0
-    happy = mode in ("cheering", "waving", "greeting") or (mode in ("ticking", "hatching", "dropping in") and k >= 24)
+    happy = mode in ("cheering", "waving", "greeting") or (mode in ("ticking", "hatching", "dropping in") and k >= 24) or (mode == "plumbing" and k >= 34)
     asleep = mode == "sleeping"
-    waits = mode in ("checking", "waiting", HELPED, "git", "searching code", "searching the web", "building")  # he breathes and taps a foot
+    waits = mode in ("working", "plumbing", "checking", "waiting", HELPED, "git", "searching code", "searching the web", "building")  # he breathes and taps a foot
     lift = 1 if walk % 2 or ((ghost or waits) and k % 24 < 12) else 0  # he bobs as he walks; a ghost floats
 
     def rect(x, y, w, h, colour, shade=0.0):
@@ -1457,6 +1508,10 @@ class Sprites:
                 below = next((b for b in shown[i + 1:] if b.status(now) == "running"), None)
                 self.greeter = below and (below.id, k)
 
+    def other_job(self, a):
+        """Work without a scene of its own alternates between two jobs, three loops (12 seconds) each."""
+        return (digest("job", a.id) + int(self.clock * 1.5) // LOOP // 3) % 2 == 1
+
     def mood(self, a, now, pace):
         """What shows besides his work, and the art frame."""
         loop, k = divmod(int(self.clock * 1.5 * pace), LOOP)
@@ -1538,6 +1593,8 @@ def clawd(a, width, tick, accent, opts, act=None, now=None):
             phase, k = act
         else:
             mood, k = sprites.mood(a, now, 2 if fast else 1)
+            if phase == "working" and sprites.other_job(a):
+                phase = "plumbing"
     his = look(a.kind, a.id)
     if not opts.accessories:
         his = replace(his, hat="", glasses="")
@@ -1546,7 +1603,7 @@ def clawd(a, width, tick, accent, opts, act=None, now=None):
     head, blink, middle, legs = sprite(his, opts.clawd_size)
     if sprites:  # text only leaves room for the image
         head = " " * sprites.room(opts.clawd_size, phase)
-    walking = phase in ("reading", "starting", "working")
+    walking = phase in WALKS or (phase == "working" and not sprites)
     x, right, between = 0, True, 0
     if walking:
         track = max(1, min(width - len(head) - 3, 24))

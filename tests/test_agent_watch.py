@@ -782,7 +782,7 @@ class Pixel(unittest.TestCase):
                             art = aw.pixel_art(aw.Look(sp, hat=hat), tier, k, m, (1, 2, 3), (4, 5, 6))
                             for (x, y), c in art.items():
                                 self.assertTrue(0 <= x < aw.art_width(m) and aw.ART_TOP <= y < aw.ART_H, (m, x, y)); self.assertTrue(len(c) == 4 and all(0 <= v <= 255 for v in c), c)
-        for m in ("reading", "starting", "working"): self.assertEqual(aw.art_width(m), aw.ART_W)  # he turns around on the spot
+        for m in ("reading", "starting"): self.assertEqual(aw.art_width(m), aw.ART_W)  # he turns around on the spot
     def test_treadmill(self):
         art = lambda k, tier=None: aw.pixel_art(aw.Look(), tier, k, "running tests", (1, 2, 3), (4, 5, 6)); floor = lambda a, y: [a.get((x, y)) for x in range(2, 26)]
         self.assertNotIn(None, floor(art(0), 20)); self.assertNotEqual(floor(art(0), 20), floor(art(1), 20)); self.assertEqual(floor(art(0), 20), floor(art(0, "ghost"), 20))
@@ -895,7 +895,7 @@ class Activities(unittest.TestCase):
         text = lambda o: strip("\n".join(aw.card(a, 60, n, 0, aw.Options(**o))))
         self.assertIn("  git", text({"sprites": c})); self.assertIn("  working", text({})); self.assertIn("  working", text({"sprites": c, "clawd": False}))
 
-NEW = ("searching the web", "searching code", "git", "building", "waiting")
+NEW = ("plumbing", "searching the web", "searching code", "git", "building", "waiting")
 class Life(Reactions):
     """New scenes, reactions and moods. Pixel style only."""
     test_verdict = test_reaction_plays_once = test_old_news = test_waves_then_leaves = test_place_in_the_list_while_waving = None
@@ -954,7 +954,12 @@ class Life(Reactions):
         got = [aw.moment(i, n) for i in ("a", "b", "c") for n in range(4000)]
         for m in aw.MOMENTS: self.assertAlmostEqual(got.count(m) / len(got), 1 / 72, delta=.004)
         n = next(n for n in range(999) if aw.moment("n", n)); a = agent("n", "working")
-        self.assertEqual(self.drawn(a, (n * aw.LOOP + 5) / 1.5 + .01)[1:], (5, "working", aw.moment("n", n)))
+        got = self.drawn(a, (n * aw.LOOP + 5) / 1.5 + .01); self.assertEqual((got[1], got[3]), (5, aw.moment("n", n)))
+    def test_two_jobs(self):
+        a = agent("n", "working"); jobs = [self.drawn(a, (n * aw.LOOP + 5) / 1.5 + .01)[2] for n in range(12)]
+        self.assertEqual({tuple(jobs[i:i + 3]) for i in range(0, 12, 3)}, {("working",) * 3, ("plumbing",) * 3}); self.assertNotEqual(jobs[0], jobs[3]); self.assertEqual(jobs[:6], jobs[6:])
+        self.assertEqual(a.scene(), "working")  # the card's label stays
+        self.assertGreater(len({self.drawn(agent(f"j{i}", "working"))[2] for i in range(20)}), 1)
     def test_tired(self):
         with mock.patch.object(aw, "moment", lambda *_: ""):
             for age, want in ((3500, ""), (3700, "tired")):
