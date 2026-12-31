@@ -66,6 +66,17 @@ golangci-lint run --fix    # and repair what it can
 
 ## Releases
 
+Merging and releasing are separate. A pull request can go into `main` as soon as it is ready; a release comes at most once a week, on Friday, and only if there is something new for users.
+
+| | When | Version |
+|---|---|---|
+| Regular release | Friday | the middle number goes up: `v0.7.0` |
+| Urgent fix | right away, when something is really broken, with nothing else in it | the last number goes up: `v0.6.1` |
+
+Use a build of `main` yourself in the days before. If other changes are already waiting in `main`, make an urgent fix on a branch from the last tag, tag it there, and bring the fix to `main` too.
+
+Before a regular release, read the notes (see below) and try `shellevision --demo`. Then:
+
 ```sh
 git tag v1.2.3 && git push origin v1.2.3
 ```
