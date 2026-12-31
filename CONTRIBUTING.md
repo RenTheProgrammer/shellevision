@@ -54,6 +54,15 @@ So are those in the gallery, a web page that plays every animation and lets you 
 
 `docs/pane.png` is a picture of an example pane and was made by hand.
 
+## Linting
+
+[golangci-lint](https://golangci-lint.run/docs/welcome/install/) checks the code and its formatting, with the rules in `.golangci.yml`. GitHub runs it too, and a pull request can't be merged until it passes.
+
+```sh
+golangci-lint run          # what is wrong
+golangci-lint run --fix    # and repair what it can
+```
+
 ## Releases
 
 ```sh

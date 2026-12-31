@@ -48,12 +48,12 @@ func WindowSize(fd int) Window {
 // PaneSize is the size to draw at.
 func PaneSize() (cols, rows int) {
 	w := WindowSize(1)
-	size := func(env string, real, otherwise int) int {
+	size := func(env string, measured, otherwise int) int {
 		if n, err := strconv.Atoi(os.Getenv(env)); err == nil && n > 0 {
 			return n
 		}
-		if real > 0 {
-			return real
+		if measured > 0 {
+			return measured
 		}
 		return otherwise
 	}

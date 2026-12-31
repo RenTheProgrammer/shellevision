@@ -1,0 +1,42 @@
+# The rules for golangci-lint: https://golangci-lint.run. Run it with: golangci-lint run
+version: "2"
+
+linters:
+  default: standard # errcheck, govet, ineffassign, staticcheck, unused
+  enable:
+    - errorlint
+    - gocritic
+    - misspell
+    - modernize
+    - nolintlint
+    - revive
+    - unconvert
+    - unparam
+    - usestdlibvars
+    - wastedassign
+  settings:
+    errcheck:
+      exclude-functions:
+        - (*os.File).Close # deferred after reading; after writing it is checked by hand
+    gocritic:
+      disabled-checks:
+        - ifElseChain
+    nolintlint:
+      require-specific: true
+      require-explanation: true
+    revive:
+      rules: # only these: its other rules are mostly about comments
+        - name: redefines-builtin-id
+        - name: unreachable-code
+        - name: defer
+    staticcheck:
+      checks: [all, -ST1000, -ST1003, -ST1016, -ST1020, -ST1021, -ST1022, -QF1001]
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0

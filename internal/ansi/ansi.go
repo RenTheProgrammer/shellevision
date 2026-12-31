@@ -179,7 +179,7 @@ func Spaces(n int) string { return strings.Repeat(" ", max(0, n)) }
 func Wrap(text string, width, maxLines int) []string {
 	var out []string
 	cur := ""
-	for _, w := range strings.Fields(text) {
+	for w := range strings.FieldsSeq(text) {
 		if Length(cur)+Length(w)+kit.Btoi(cur != "") > width {
 			out = append(out, cur)
 			cur = w
