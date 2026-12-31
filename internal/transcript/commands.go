@@ -54,6 +54,16 @@ var activities = []struct {
 	name  string
 	tools *regexp2.Regexp
 }{
+	{"flashing a device", starts(
+		`(?:esptool(?:\.py)?|espflash|west|idf\.py|picotool|probe-rs|nrfjprog)\s(?:.*\s)?(?:write[-_]flash|flash|download|load|--program)|(?:cargo|make)\s(?:.*\s)?(?:flash|embed|upload)` +
+			`|arduino-cli\s(?:.*\s)?(?:upload|(?:-u|--upload))|(?:pio|platformio)\s(?:.*\s)?(?:-t|--target)[\s=]*upload` +
+			`|avrdude|dfu-util|openocd|bossac|teensy_loader_cli|st-flash|JLinkExe|mpremote\s(?:.*\s)?cp` +
+			`|adb\s(?:.*\s)?(?:install|push|sideload)|flutter` + flags + `install|xcrun\s+devicectl\s(?:.*\s)?install|balena` + flags + `push`)},
+	{"deploying", starts(
+		`(?:terraform|tofu|terragrunt)` + flags + `apply|pulumi` + flags + `(?:up|update)|(?:cdk|sam|serverless|sls|netlify|fly|flyctl|wrangler|firebase|eb|copilot|sst|vercel|make)\s(?:.*\s)?deploy` +
+			`|vercel\s(?:.*\s)?--prod|wrangler\s(?:.*\s)?publish|railway` + flags + `up|kubectl` + flags + `(?:apply|rollout|set)|helm` + flags + `(?:install|upgrade)|ansible-playbook` +
+			`|(?:gcloud|aws|az)\s(?:.*\s)?(?:deploy|deployment|create-deployment|update-function-code|update-service)|aws\s(?:.*\s)?s3\s+(?:sync|cp)\s+(?!s3://)\S+\s+s3://\S+` +
+			`|docker` + flags + `push|(?:npm|pnpm|yarn|bun)` + flags + `(?:run\s+)?deploy|(?:(?:ba|z)?sh\s+(?:\S*/)?)?deploy(?:[-_.]\S+)?`)},
 	{"building", starts(
 		`(?:npm|pnpm|yarn|bun)` + flags + `(?:(?:run\s+)?build|install|ci|i|add)|(?:dotnet|cargo|go)` + flags + `(?:build|publish|restore|install)` +
 			`|(?:pip3?|uv|poetry|bundle|composer|brew|apt|apt-get)` + flags + `(?:pip\s+)?(?:install|add|sync)` +
@@ -142,7 +152,7 @@ func commandActivity(command, phase string) string {
 		command = replace(heredoc, command, "${3}\n")
 		command = replace(piped, unquoted(command), " ")
 		for _, a := range activities {
-			if (phase == "working" || a.name == "building" || a.name == "watching checks") && runs(a.tools, command) {
+			if (phase == "working" || kit.Among(a.name, "building", "watching checks", "deploying", "flashing a device")) && runs(a.tools, command) {
 				return a.name
 			}
 		}
