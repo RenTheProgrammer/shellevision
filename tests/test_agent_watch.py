@@ -6,6 +6,7 @@ os.environ["XDG_CONFIG_HOME"] = "/nonexistent"  # the user's own config file mus
 PATH = os.environ.get("AW", os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "agent-watch"))
 l = importlib.machinery.SourceFileLoader("aw", PATH)
 s = importlib.util.spec_from_loader("aw", l); aw = importlib.util.module_from_spec(s); l.exec_module(aw)
+if hasattr(aw, "SESSIONS"): aw.SESSIONS = "/nonexistent"  # nor which sessions run now
 
 TOOLS = {
  "starting": None,
@@ -553,10 +554,10 @@ class Follow(unittest.TestCase):
                  (self.win((["python3", "/x/claude-notes.py"], "/p/x")), None),
                  ((None, None), aw.CLOSED))
         for answer, want in cases:
-            with mock.patch.object(aw, "kitty_window", lambda i, a=answer: a): self.assertEqual(aw.session_cwd("7"), want)
+            with mock.patch.object(aw, "kitty_window", lambda i, a=answer: a): self.assertEqual(aw.session_in("7")[0], want)
     def test_follower_reports_changes(self):
         seq = iter(["/p/broom", "/p/broom", None, "/p/desk", aw.CLOSED])
-        with mock.patch.object(aw, "session_cwd", lambda i: next(seq)):
+        with mock.patch.object(aw, "session_in", lambda i: (next(seq), 5)):
             f = aw.Follower("7")
             self.assertTrue(f.poll(100)); self.assertEqual(f.project, "/p/broom")
             self.assertFalse(f.poll(101))  # too soon: not asked
@@ -565,7 +566,7 @@ class Follow(unittest.TestCase):
             self.assertTrue(f.poll(112)); self.assertEqual(f.project, "/p/desk"); self.assertIsNone(f.note())
             self.assertTrue(f.poll(116)); self.assertIsNone(f.project); self.assertIn("closed", f.note())
     def test_first_poll_always_counts(self):
-        with mock.patch.object(aw, "session_cwd", lambda i: None):
+        with mock.patch.object(aw, "session_in", lambda i: (None, None)):
             f = aw.Follower("7"); self.assertTrue(f.poll(5)); self.assertIsNone(f.project)
     def test_header_names_the_project(self):
         out = "\n".join(strip(x) for x in aw.frame([], 80, 99, 0, False, aw.Options(), project="/p/lamp-pi"))
@@ -582,7 +583,7 @@ class Follow(unittest.TestCase):
     def test_main_switches_project(self):
         states = iter(["/p/one", "/p/two"])
         seen = []
-        with mock.patch.object(aw, "session_cwd", lambda i: next(states, "/p/two")), \
+        with mock.patch.object(aw, "session_in", lambda i: (next(states, "/p/two"), 5)), \
              mock.patch.object(aw, "project_dirs", lambda all_projects, path=None: ["dir:" + str(path)]), \
              mock.patch.object(aw, "discover", lambda agents, dirs, hours: seen.append(list(dirs))), \
              mock.patch.object(aw, "frame", lambda *a, **k: seen.append(k.get("project")) or []), \
@@ -967,5 +968,91 @@ class Life(Reactions):
         for day, want in (((10, 23), ""), ((10, 24), "witch"), ((10, 31), "witch"), ((11, 1), ""), ((12, 1), "santa"), ((12, 26), "santa"), ((12, 27), ""), ((12, 31), "party"), ((1, 1), "party"), ((1, 2), "")):
             self.assertEqual(aw.season_hat(at(*day)), want, day); self.assertEqual(self.drawn(a, now=at(*day), hat="cap")[0].hat, want or "cap"); self.assertEqual(self.drawn(a, now=at(*day))[0].hat, "")
         self.assertEqual(self.drawn(a, now=at(12, 10), hat="cap", legs=1)[0].hat, "")  # legs: here with accessories off
+
+class MainSession(unittest.TestCase):
+    """A card for the session the user talks to, above its subagents."""
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(); self.addCleanup(sh.rmtree, self.tmp); self.now = time.time()
+        self.dir = os.path.join(self.tmp, "projects", "-p"); self.other = os.path.join(self.tmp, "projects", "-q"); self.files = os.path.join(self.tmp, "sessions")
+        for d in (self.dir, self.other, self.files): os.makedirs(d)
+        p = mock.patch.multiple(aw, PROJECTS=os.path.dirname(self.dir), SESSIONS=self.files); p.start(); self.addCleanup(p.stop)
+    def line(self, type_, content=None, ago=1, **k):
+        return {"type": type_, "timestamp": datetime.fromtimestamp(self.now - ago, timezone.utc).isoformat(), "message": {"content": content, **k.pop("message", {})}, **k}
+    def human(self, text, ago=60): return self.line("user", text, ago, origin={"kind": "human"})
+    def tool(self, name, ago=1, **i): return self.line("assistant", [{"type": "tool_use", "name": name, "input": i}], ago, message={"stop_reason": "tool_use", "model": "claude-opus-5-6"})
+    def end(self, ago=1): return self.line("assistant", [{"type": "text", "text": "Done."}], ago, message={"stop_reason": "end_turn"})
+    def session(self, *lines, state=None):
+        a = aw.Session("/x/projects/-p/abc.jsonl"); a.state = state
+        for o in lines: a.consume(o)
+        return a
+    def frame(self, sessions, agents=(), h=99, w=80, **o): return strip("\n".join(aw.frame(list(agents), w, h, 0, False, aw.Options(rare_rate=0, **o), sessions=sessions)))
+    def test_prompts(self):
+        for want, o in ((None, self.line("user", "hook", isMeta=True)), (None, self.line("user", "<task-notification>x", origin={"kind": "task-notification"})), (None, self.line("user", "peer", origin={"kind": "peer"})),
+                        (None, self.line("user", [{"type": "tool_result", "content": "x"}])), (None, self.line("user", "<command-name>/model</command-name>")), (None, self.line("user", [{"type": "text", "text": "[Request interrupted by user]"}])),
+                        (None, self.line("assistant", "x")), (None, self.line("user", None)), ("fix it", self.human("fix it")), ("old", self.line("user", "old")), ("look", self.line("user", [{"type": "image"}, {"type": "text", "text": "look"}])),
+                        ("/ship now", self.human("<command-message>ship</command-message>\n<command-name>/ship</command-name>\n<command-args>now</command-args>"))):
+            self.assertEqual(aw.asked(o), want, o)
+    def test_each_turn_starts_again(self):
+        a = self.session(self.human("x")); self.assertEqual(a.title, "abc"); a.cwd = "/p/desk"; self.assertEqual(a.title, "desk")
+        a = self.session(self.human("first", 500), self.tool("Read", 400), self.tool("Read", 390), self.line("user", [{"type": "tool_result", "content": "== 3 passed in 0.1s =="}], 385), self.end(380), {"type": "ai-title", "aiTitle": "a-title"}, self.human("second thing", 60), self.line("user", "x", isSidechain=True), self.tool("Bash", 2, command="git status"))
+        self.assertEqual((a.id, a.title, a.goal(), a.tools, a.kind, a.scene(), a.meta["model"]), ("abc", "a-title", "second thing", 1, "main session", "git", "claude-opus-5-6")); self.assertAlmostEqual(a.started, self.now - 60, places=2); self.assertEqual((a.tests, a.verdict), ([], None))
+        a.consume({"type": "custom-title", "customTitle": "mine"}); a.consume({"type": "ai-title", "aiTitle": "b"}); self.assertEqual(a.title, "mine")
+    def test_status(self):
+        busy, ended = (self.human("x"), self.tool("WebFetch", 20)), (self.human("x"), self.tool("WebFetch", 20), self.end(10))
+        for lines, state, helpers, want in ((busy, "busy", False, ("running", "searching the web")), (ended, "idle", False, ("waiting", aw.WAITING)), (ended, None, False, ("waiting", aw.WAITING)), (busy, None, False, ("running", "searching the web")),
+                                            (busy, "waiting", False, ("waiting", aw.WAITING)), (busy, "waiting", True, ("waiting", aw.WAITING)), (ended, "idle", True, ("running", aw.HELPED)), (ended, None, True, ("running", aw.HELPED)), (busy, "idle", False, ("waiting", aw.WAITING))):
+            a = self.session(*lines, state=state); a.helpers = helpers; self.assertEqual((a.status(self.now), a.scene()), want, (state, helpers))
+        self.assertEqual(self.session(self.human("x", 900), self.tool("Bash", 800, command="make"), state="busy").status(self.now), "running")  # a long command
+        self.assertEqual(self.session(self.human("x"), self.line("user", [{"type": "text", "text": "[Request interrupted by user]"}], 9)).status(self.now), "waiting")
+    def test_frame(self):
+        a = self.session(self.human("please fix"), self.end(10), state="idle"); sub = agent("helper")
+        t = self.frame([a], [sub]); self.assertLess(t.index("main session"), t.index("helper")); self.assertIn("please fix", t); self.assertIn(aw.WAITING, t); self.assertIn("1 running · 0 hidden", t)
+        sub.path = "/x/projects/-p/abc/subagents/agent-helper.jsonl"; t = self.frame([a], [sub]); self.assertIn(aw.HELPED, t); self.assertNotIn(aw.WAITING, t)
+        t = self.frame([a]); self.assertIn("please fix", t); self.assertIn("No agents running", t); self.assertIn(aw.WAITING, t)
+        self.assertNotIn("please fix", strip("\n".join(aw.frame([], 80, 99, 0, False, aw.Options(), note="gone", sessions=[a]))))
+        for w in (42, 60, 90):
+            for state in ("busy", "idle"):
+                for size in aw.SIZES:
+                    a.state = state; self.assertEqual({aw.vis_len(x) for x in aw.card(a, w, self.now, 9, aw.Options(clawd_size=size))}, {w})
+    def test_pixels(self):
+        c = aw.Sprites(); c.cell = (10, 20); a = self.session(self.human("x", 5), self.tool("Read", 4), state="busy"); self.assertIsNone(c.act(a, self.now))  # no arrival at every prompt
+        a.state = "idle"; self.assertIsNone(c.act(a, self.now)); self.assertEqual(c.act(a, self.now + 700), ("sleeping", None))
+        a.started -= 9999; self.assertNotEqual(c.mood(a, self.now, 1)[0], "tired")
+        self.assertEqual(self.frame([a], sprites=c).count("\x1b_G"), 1)
+        frames = [repr(sorted(aw.pixel_art(aw.Look(), None, k, aw.WAITING, (1, 2, 3), (4, 5, 6)).items())) for k in range(aw.LOOP)]
+        self.assertGreater(len(set(frames)), 7); self.assertTrue(all(len(set(frames[k:k + 13])) > 1 for k in range(aw.LOOP - 13)))
+        for sp in aw.SPECIES:
+            for hat in ("", *aw.HATS, "santa", "witch"):
+                for tier in (None, *aw.TIERS):
+                    for mood in ("", *aw.MOMENTS):
+                        for k in range(0, aw.LOOP, 9):
+                            for (x, y), p in aw.pixel_art(aw.Look(sp, hat=hat), tier, k, aw.WAITING, (1, 2, 3), (4, 5, 6), mood).items():
+                                if not (0 <= x < aw.SCENE_W and aw.ART_TOP <= y < aw.ART_H and all(0 <= v <= 255 for v in p)): self.fail((sp, hat, x, y, p))
+    def put(self, name, folder=None, pid=None, status="busy", start=None):
+        path = os.path.join(folder or self.dir, name + ".jsonl")
+        with open(path, "w") as f: f.write(json.dumps(self.human(name)) + "\n")
+        if pid:
+            with open(os.path.join(self.files, f"{name}.json"), "w") as f: json.dump({"pid": pid, "sessionId": name, "status": status, "procStart": start}, f)
+        return path
+    def found(self, dirs=None, pid=None, into=None):
+        into = {} if into is None else into; aw.find_sessions(into, dirs or [self.dir], pid); return {a.id: a.state for a in into.values()}
+    def test_finds_the_sessions(self):
+        me, parent = os.getpid(), os.getppid()
+        self.put("mine", pid=me); self.put("elsewhere", self.other, parent, "idle"); self.put("ended", pid=2 ** 30); self.put("past"); self.put("reused", pid=me, start="1")
+        with open(os.path.join(self.files, "bad.json"), "w") as f: f.write("{")
+        self.assertEqual(self.found(), {"mine": "busy"}); self.assertEqual(self.found([self.dir, self.other]), {"mine": "busy", "elsewhere": "idle"})
+        self.assertEqual(self.found(pid=parent), {"elsewhere": "idle"})  # the followed window's own
+        self.put("mine", pid=me, status="new-word"); self.assertEqual(self.found(), {"mine": None})
+        kept = {}; self.found(into=kept); os.remove(os.path.join(self.files, "mine.json")); self.assertEqual(self.found(into=kept), {})
+    def test_without_session_files(self):
+        old, new = self.put("old"), self.put("new"); os.utime(old, (1, self.now - 60)); self.assertEqual(self.found(), {"new": None})
+        os.utime(new, (1, 9)); os.utime(old, (1, 8)); self.assertEqual(self.found(), {}); self.assertEqual(self.found([self.other]), {})
+
+class MainSwitch(Isolated):
+    def test_config_and_flag(self):
+        self.assertIs(self.run_main().main, True); self.assertIs(self.run_main("--no-main").main, False)
+        self.write("global", "main = false\n"); self.assertIs(self.run_main().main, False); self.assertIs(self.run_main("--main").main, True)
+        self.write("project", "main = 3\n"); self.run_main(); self.assertIn("main", self.err); self.assertIn("--no-main", aw.__doc__)
+        self.assertEqual(Split("test_split").child("--no-main"), ["--no-main"])
 
 unittest.main()

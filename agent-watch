@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""agent-watch: a live, read-only dashboard of Claude Code subagents, for any project that uses them.
+"""agent-watch: a live, read-only dashboard of Claude Code subagents and their main session, for any project that uses them.
 
 Reads ~/.claude/projects/<project>/<session>/subagents/agent-*.jsonl (+ .meta.json)
 and shows each agent's goal, progress (from its to-do list), current work and status.
@@ -15,6 +15,8 @@ Nothing is ever written.
                             In another terminal, run agent-watch in a pane yourself
   agent-watch --once        print one frame and exit (no animation)
   agent-watch --hours 6     how far back to look (default 3)
+  agent-watch --no-main     no card for the main session, the one you talk to (--main: show it even if a config file
+                            doesn't). It shows your last prompt and what is done about it, and says when it waits for you
   agent-watch --no-big      no double-height header (kitty text sizing)
   agent-watch --no-clawd    no animated Clawd in the running cards (--clawd: show him even if a config file doesn't)
   agent-watch --clawd-size large     the three-row Clawd (default: small, two rows); a hat adds a row
@@ -35,6 +37,7 @@ Config files, both optional: ~/.config/agent-watch.toml (or $XDG_CONFIG_HOME/age
 AGENT_WATCH_CLAWD_COLOR, then the project file, then the global file, then the defaults. Unknown keys are ignored.
 
   hours = 3
+  main = true               # false: --no-main
   clawd = true              # false: --no-clawd
   clawd_size = "small"      # small | large
   clawd_style = "text"      # text | pixel
@@ -65,6 +68,7 @@ except ImportError:  # Python before 3.11: no config files
 
 HOME = os.path.expanduser("~")
 PROJECTS = os.path.join(HOME, ".claude", "projects")
+SESSIONS = os.path.join(HOME, ".claude", "sessions")  # one small file per running session; internal to Claude Code, so it may change
 
 # ---------- colours (truecolor) ----------
 def fg(r, g, b): return f"\x1b[38;2;{r};{g};{b}m"
@@ -94,6 +98,7 @@ class Options:
     show_all: bool = False  # idle and done agents too
     hours: float = 3
     once: bool = False
+    main: bool = True       # a card for the main session
     clawd: bool = True
     clawd_size: str = "small"
     clawd_style: str = "text"
@@ -155,7 +160,7 @@ def texts(v):
     return tuple(plain(x) for x in v)
 
 SETTINGS = {
-    "hours": number(0, 1e6), "clawd": one_of(True, False), "clawd_size": one_of("small", "large"),
+    "hours": number(0, 1e6), "main": one_of(True, False), "clawd": one_of(True, False), "clawd_size": one_of("small", "large"),
     "clawd_style": one_of("text", "pixel"),
     "clawd_color": read_colour, "accessories": one_of(True, False), "rare_rate": number(0, 1),
 }
@@ -556,6 +561,82 @@ class Agent:
         return "running"
 
 
+WAITING, HELPED = "waiting for you", "waiting for agents"
+
+class Session(Agent):
+    """The main session: its own transcript, one turn at a time. It ends a turn by waiting for the user, or for its subagents."""
+    def __init__(self, path):
+        super().__init__(path)
+        self.id = os.path.basename(path)[:-len(".jsonl")]
+        self.meta = {"agentType": "main session"}
+        self.state = None     # "busy", "idle" or "waiting", from Claude Code's session file; None: only the transcript tells
+        self.helpers = False  # whether subagents of his are running
+
+    @property
+    def title(self): return self.meta.get("description") or os.path.basename(self.cwd or "") or self.id[:8]
+
+    def update(self):
+        state, helpers = self.state, self.helpers  # a rewritten transcript starts everything else again
+        super().update()
+        self.state, self.helpers = state, helpers
+
+    def consume(self, o):
+        if o.get("isSidechain"):  # older versions kept the subagents in here too
+            return
+        if o.get("type") in ("ai-title", "custom-title"):
+            title = o.get("customTitle") or (o.get("aiTitle") if not self.meta.get("named") else None)
+            if title:
+                self.meta.update(description=title, named=bool(o.get("customTitle")))
+        if prompt := asked(o):
+            self.brief, self.started, self.tools, self.last_tool, self.ended_turn = prompt, parse_ts(o.get("timestamp")), 0, None, False
+            self.tests, self.verdict = [], None
+        elif o.get("type") == "user" and self.brief is None:
+            return
+        super().consume(o)
+        if o.get("type") == "user" and "[Request interrupted" in str((o.get("message") or {}).get("content"))[:200]:
+            self.ended_turn = True
+        model = (o.get("message") or {}).get("model") if o.get("type") == "assistant" else None
+        if model and not model.startswith("<"):
+            self.meta["model"] = model
+
+    def status(self, now):
+        quiet = now - self.last_ts if self.last_ts else 0
+        if self.state in ("idle", "waiting"):
+            rests = True
+        else:
+            rests = self.state != "busy" and ((self.ended_turn and quiet > 5) or quiet > 600)
+        # a question of his own can't be answered by the subagents
+        return "waiting" if rests and not (self.helpers and self.state != "waiting") else "running"
+
+    def phase(self, extra_tests=()):
+        if self.status(time.time()) == "waiting":
+            return WAITING
+        return HELPED if self.helpers and (self.ended_turn or self.state == "idle") else super().phase(extra_tests)
+
+    def scene(self, extra_tests=()):
+        phase = self.phase(extra_tests)
+        return phase if phase in (WAITING, HELPED) else super().scene(extra_tests)
+
+
+def asked(o):
+    """The text of a transcript line if it is a prompt that the user typed, or None."""
+    if o.get("type") != "user" or o.get("isMeta") or o.get("isCompactSummary"):
+        return None
+    origin = o.get("origin")
+    if isinstance(origin, dict) and origin.get("kind") not in (None, "human"):
+        return None
+    text = (o.get("message") or {}).get("content")
+    if isinstance(text, list):
+        if any(isinstance(b, dict) and b.get("type") == "tool_result" for b in text):
+            return None
+        text = " ".join(b.get("text", "") for b in text if isinstance(b, dict) and b.get("type") == "text")
+    text = (text or "").strip()
+    if text.startswith("<command-message>"):  # a skill, such as /ship
+        name, args = (re.search(f"<{tag}>(.*?)</{tag}>", text, re.S) for tag in ("command-name", "command-args"))
+        return " ".join(m[1].strip() for m in (name, args) if m).strip() or None
+    return None if not text or text.startswith(("[Request interrupted", "<command-", "<local-command", "<bash-", "<task-notification", "<system-reminder")) else text
+
+
 def parse_ts(s):
     try:
         return datetime.fromisoformat(s.replace("Z", "+00:00")).timestamp()
@@ -612,6 +693,62 @@ def discover(agents, dirs, hours):
     for p in list(agents):
         if not os.path.exists(p):
             del agents[p]
+
+def alive(record):
+    """Whether the process of a session file still runs, and isn't another one with its number."""
+    pid = record["pid"]
+    try:
+        with open(f"/proc/{pid}/stat") as f:
+            return str(record.get("procStart")) in ("None", f.read().rsplit(")", 1)[1].split()[19])
+    except OSError:
+        if os.path.isdir("/proc/self"):
+            return False
+    try:  # no /proc, as on a Mac
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except OSError:
+        pass
+    return True
+
+
+def live_sessions():
+    """{session id: (pid, status)} of the Claude Code sessions that run now, or None when it keeps no such files."""
+    found, known = {}, False
+    for path in glob.glob(os.path.join(SESSIONS, "*.json")):
+        try:
+            with open(path) as f:
+                record = json.load(f)
+            known = known or bool(record["sessionId"])
+            if alive(record):
+                found[record["sessionId"]] = record["pid"], record.get("status")
+        except (OSError, ValueError, KeyError, TypeError, IndexError):
+            continue
+    return found if known else None
+
+
+def find_sessions(sessions, dirs, pid=None):
+    """Bring sessions, {transcript: Session}, up to date: the one of the followed process, else all in these projects.
+    Without session files: the project's latest transcript, while it is fresh."""
+    live, want = live_sessions(), {}
+    if live is None:
+        paths = [p for d in dirs for p in glob.glob(os.path.join(d, "*.jsonl"))]
+        latest = max(paths, key=lambda p: os.path.getmtime(p) if os.path.exists(p) else 0, default=None)
+        if latest and os.path.exists(latest) and time.time() - os.path.getmtime(latest) < 1800:
+            want[latest] = None
+    else:
+        followed = {i: v for i, v in live.items() if v[0] == pid}
+        for i, (_, state) in (followed or live).items():
+            for path in glob.glob(os.path.join(PROJECTS, "*", glob.escape(i) + ".jsonl")):
+                if followed or os.path.dirname(path) in dirs:
+                    want[path] = state if state in ("busy", "idle", "waiting") else None
+    for path in list(sessions):
+        if path not in want:
+            del sessions[path]
+    for path, state in want.items():
+        sessions.setdefault(path, Session(path)).state = state
+        sessions[path].update()
+
 
 # ---------- rendering ----------
 EIGHTHS = " ▏▎▍▌▋▊▉█"
@@ -923,7 +1060,20 @@ def scenery(phase, k, y):
                 rect(x, top - 1, min(w + 1, 36 - x), 3, (176, 170, 160))
             rect(x, top - fall, w, 2, ((196, 92, 66), (178, 78, 56), (208, 108, 78))[n * 5 % 3])
         hand = min(16, bricks[min(laid, 14)][1] - 1 - k % 3 // 2)
-    elif phase == "waiting":  # an hourglass, turned over when it is empty
+    elif phase == WAITING:  # a speech bubble: dots, then a question mark
+        rect(25, 2, 11, 9, (244, 240, 228))
+        for corner in ((25, 2), (35, 2), (25, 10), (35, 10)):
+            del things[corner]
+        rect(26, 11, 2, 1, (244, 240, 228))
+        things[25, 12] = (244, 240, 228)
+        if k < 30:
+            for n in range(min(3, k // 6 + 1)):
+                rect(27 + 3 * n, 6 - (k % 6 < 3 and n == k // 6), 2, 2, (84, 90, 110))
+        else:
+            up = int(k % 8 < 4)
+            for spot in ((29, 4), (30, 3), (31, 3), (32, 4), (32, 5), (31, 6), (30, 7), (30, 9)):
+                things[spot[0], spot[1] - (up and spot[1] > 8)] = things[spot[0] + 1, spot[1] - (up and spot[1] > 8)] = (217, 119, 87)
+    elif phase in ("waiting", HELPED):  # an hourglass, turned over when it is empty
         glass, left = {}, max(0, 1 - k / 40)
         for j in range(-6, 7):
             wide = 4 if abs(j) > 4 else max(0, abs(j) - 1)
@@ -1025,7 +1175,7 @@ def pixel_art(his, tier, k, mode, body, accent, mood=""):
     walk = step = k % 4 if runs else k // 3 % 4 if mode in WALKS or (mode == "waving" and k >= 24) else 0
     happy = mode in ("cheering", "waving", "greeting") or (mode in ("ticking", "hatching", "dropping in") and k >= 24)
     asleep = mode == "sleeping"
-    waits = mode in ("checking", "waiting", "git", "searching code", "searching the web", "building")  # he breathes and taps a foot
+    waits = mode in ("checking", "waiting", HELPED, "git", "searching code", "searching the web", "building")  # he breathes and taps a foot
     lift = 1 if walk % 2 or ((ghost or waits) and k % 24 < 12) else 0  # he bobs as he walks; a ghost floats
 
     def rect(x, y, w, h, colour, shade=0.0):
@@ -1044,7 +1194,10 @@ def pixel_art(his, tier, k, mode, body, accent, mood=""):
     hops = mood == "hop" and k < 16 or mode == "ticking" and 24 <= k < 40
     if hops:
         lift = (0, 1, 3, 3, 3, 2, 1, 0)[k % 8]
-    floor = 17 if runs else 22 if asleep else 19  # where his legs begin
+    sits = mode == WAITING
+    if sits:
+        lift = 0
+    floor = 17 if runs else 22 if asleep else 21 if sits else 19  # where his legs begin
     if asleep:  # lying down, breathing slowly
         lift = int(k < 24)
     y = floor - 10 - lift
@@ -1060,6 +1213,9 @@ def pixel_art(his, tier, k, mode, body, accent, mood=""):
                 up = 1
             if runs:  # long strides
                 x, up = x + (2, 0, -2, 0)[(k + 2 * n) % 4], int((k + 2 * n) % 4 == 3)
+            if sits:  # his feet stick out, and one taps
+                rect(x, floor - (n == 0 and k % 24 >= 12 and k % 6 < 3), 3, 1, "body", -0.28 if n % 2 else -0.14)
+                continue
             rect(x + up, floor - lift, 2, 3 - up + (0 if mode == "cheering" or hops else lift), "body", -0.28 if n % 2 else -0.14)
     if his.species == "bot":
         rect(12, y - 2, 2, 2, "body", -0.3)  # an antenna
@@ -1273,7 +1429,8 @@ class Sprites:
         if status == "done":
             events = [("waving", a.last_ts or 0)]
         else:
-            events = [(("dropping in", "hatching")[digest("arrival", a.id) % 2], a.started)] if a.started else []
+            arrives = a.started and not isinstance(a, Session)  # a session's next turn is no arrival
+            events = [(("dropping in", "hatching")[digest("arrival", a.id) % 2], a.started)] if arrives else []
             if a.ticked:
                 events.append(("ticking", a.ticked))
             if a.verdict:
@@ -1287,6 +1444,8 @@ class Sprites:
             return what[0], k
         if self.greeter and self.greeter[0] == a.id and status == "running":
             return "greeting", self.greeter[1]
+        if status == "waiting" and now - (a.last_ts or now) > 600:  # nobody answers
+            return "sleeping", None
         return None
 
     def meet(self, shown, now):
@@ -1301,7 +1460,7 @@ class Sprites:
     def mood(self, a, now, pace):
         """What shows besides his work, and the art frame."""
         loop, k = divmod(int(self.clock * 1.5 * pace), LOOP)
-        return moment(a.id, loop) or ("tired" if a.started and now - a.started > TIRED_AFTER else ""), k
+        return moment(a.id, loop) or ("tired" if a.status(now) == "running" and a.started and now - a.started > TIRED_AFTER else ""), k
 
     def measure(self, fd=1):
         """Look at the window. After a change of size everything is drawn again."""
@@ -1399,7 +1558,7 @@ def clawd(a, width, tick, accent, opts, act=None, now=None):
             right = p < track
             x, between = divmod(p if right else 2 * track - p, 1)
             x = int(x)
-    still = phase in ("running tests", "checking")
+    still = phase in ("running tests", "checking", WAITING, HELPED)
     parts = (blink if step % 20 == 19 else head, *middle, legs[0 if still else step % 2])
     if sprites:
         parts = (head,) * len(parts)
@@ -1418,7 +1577,7 @@ def clawd(a, width, tick, accent, opts, act=None, now=None):
         for row in range(rows):  # each mark rises one row per step, then stays away for one
             side[row] = "  " + fg(*GREEN) + " ".join(
                 "✓" if (step + i) % (rows + 1) == rows - 1 - row else " " for i in range(3))
-    elif phase == "checking":
+    elif phase in ("checking", WAITING, HELPED):
         side[0] = " " + fg(*MUTED) + THOUGHTS[step % len(THOUGHTS)]
     extra = EXTRAS[his.extra]
     if extra and not sprites and width >= len(head) + 23:  # room for it next to the longest snippet
@@ -1463,9 +1622,11 @@ def card(a, width, now, tick, opts):
         badge = fg(*accent) + SPIN[tick % len(SPIN)] + " running" + RESET
     elif st == "done":
         badge = fg(*GREEN) + "✓ done" + RESET
+    elif st == "waiting":
+        badge = fg(*AMBER) + "◌ " + WAITING + RESET
     else:
         badge = fg(*AMBER) + "◌ idle" + RESET
-    title = BOLD + fg(*INK) + trunc(a.title, inner - 14) + RESET
+    title = BOLD + fg(*INK) + trunc(a.title, inner - max(14, vis_len(badge) + 2)) + RESET
     lines.append(title + " " * max(1, inner - vis_len(title) - vis_len(badge)) + badge)
     tier = agent_tier(a, opts) if opts.clawd else None
     rare = f" ✦ {tier}" if tier else ""
@@ -1484,7 +1645,7 @@ def card(a, width, now, tick, opts):
             lines.append(ITAL + fg(*MUTED) + gl + RESET)
     lines.append("")
     act = pixel_act(a, now, opts)
-    if act or (st == "running" and opts.clawd):
+    if act or (st in ("running", "waiting") and opts.clawd):
         lines.extend(clawd(a, inner, tick, accent, opts, act, now))
     # progress
     p = a.progress()
@@ -1494,7 +1655,7 @@ def card(a, width, now, tick, opts):
     elif p:
         frac, d, n = p
         lines.append(bar(bw, frac, grad, tick) + fg(*INK) + f"  {int(round(frac * 100)):3d}%" + fg(*MUTED) + f" {d}/{n}" + RESET)
-    else:
+    elif st != "waiting":
         phase = (a.scene if draws_pixels(opts) else a.phase)(opts.extra_tests)
         lines.append(shimmer(min(bw, inner - 2 - len(phase)), grad, tick) + fg(*MUTED) + "  " + phase + RESET)
     # current work
@@ -1565,30 +1726,34 @@ def header(width, agents, now, big, opts, project=None):
     return lines
 
 
-def frame(agents, width, height, tick, big, opts, project=None, note=None):
-    """note: shown instead of any agent, e.g. when the followed window has no Claude session."""
+def frame(agents, width, height, tick, big, opts, project=None, note=None, sessions=()):
+    """sessions: the main sessions, on top. note: shown instead of any agent, e.g. when the followed window has no Claude session."""
     now = time.time()
     order = {"running": 0, "idle": 1, "done": 2}
-    agents = [] if note else agents
+    agents, sessions = ([], []) if note else (agents, sessions)
+    for s in sessions:
+        s.helpers = any(a.status(now) == "running" and f"/{s.id}/" in a.path for a in agents)
+    sessions = sorted(sessions, key=lambda s: (s.status(now) != "running", -(s.last_ts or 0)))
     # who has just finished stays until he has waved
     waving = [a for a in agents if a.status(now) == "done" and pixel_act(a, now, opts)]
     visible = [a for a in agents if opts.show_all or a.status(now) == "running" or a in waving]
     shown = sorted(visible, key=lambda a: (0 if a in waving else order[a.status(now)], -(a.last_ts or 0)))
     if draws_pixels(opts):
-        opts.sprites.meet(shown, now)
+        opts.sprites.meet([*sessions, *shown], now)
     out = header(width, agents, now, big, opts, project)
     cw = max(40, width - 2)
+    cards = [*sessions, *shown]
+    for n, a in enumerate(cards):
+        c = card(a, cw, now, tick, opts)
+        if len(out) + len(c) > height and len(out) > 4:
+            out.append(fg(*FAINT) + f"  … {len(cards) - n} more (make the pane taller)" + RESET)
+            break
+        out.extend(" " + l for l in c)
+        out.append("")
     if not shown:
         text = note or "No subagents in this project recently." if note or opts.show_all else (
             f"No agents running · {'use --done' if opts.once else 'press a'} to see the last {opts.hours:g} h")
         out.extend(fg(*MUTED) + "  " + l + RESET for l in wrap(text, width - 2, 2))
-    for a in shown:
-        c = card(a, cw, now, tick, opts)
-        if len(out) + len(c) > height and len(out) > 4:
-            out.append(fg(*FAINT) + f"  … {len(shown) - shown.index(a)} more (make the pane taller)" + RESET)
-            break
-        out.extend(" " + l for l in c)
-        out.append("")
     return out[:height]
 
 
@@ -1655,16 +1820,16 @@ def is_claude(cmdline):
     return any(os.path.basename(x) == "claude" or "@anthropic-ai/claude-code/" in x for x in (cmdline or [])[:2])
 
 
-def session_cwd(window_id):
-    """The folder of the Claude session in that kitty window: its path, None when none runs there,
+def session_in(window_id):
+    """(folder, process id) of the Claude session in that kitty window. The folder is None when none runs there,
     CLOSED when kitty doesn't know the window (any more)."""
     _, win = kitty_window(window_id)
     if win is None:
-        return CLOSED
+        return CLOSED, None
     for p in win.get("foreground_processes") or []:
         if is_claude(p.get("cmdline")):
-            return p.get("cwd")
-    return None
+            return p.get("cwd"), p.get("pid")
+    return None, None
 
 
 class Follower:
@@ -1673,14 +1838,14 @@ class Follower:
     _UNSET = object()
 
     def __init__(self, window_id):
-        self.window_id, self.state, self.last = window_id, self._UNSET, None
+        self.window_id, self.state, self.last, self.pid = window_id, self._UNSET, None, None
 
     def poll(self, now):
         """True when what runs in the window changed (always on the first call)."""
         if self.last is not None and now - self.last < self.EVERY:
             return False
         self.last = now
-        got = session_cwd(self.window_id)
+        got, self.pid = session_in(self.window_id)
         if got == self.state:
             return False
         self.state = got
@@ -1821,6 +1986,7 @@ def main():
     ap.add_argument("--done", action="store_true")
     ap.add_argument("--split", action="store_true")
     ap.add_argument("--no-big", action="store_true")
+    ap.add_argument("--main", action=argparse.BooleanOptionalAction)
     ap.add_argument("--clawd", action=argparse.BooleanOptionalAction)
     ap.add_argument("--clawd-size", choices=SIZES)
     ap.add_argument("--clawd-style", choices=("text", "pixel"))
@@ -1831,7 +1997,7 @@ def main():
     ap.add_argument("--follow", metavar="WINDOW_ID", help=argparse.SUPPRESS)
     ap.add_argument("--interval", type=float, default=0.12)
     args = ap.parse_args()
-    flags = {"hours": args.hours, "clawd": args.clawd, "clawd_size": args.clawd_size,
+    flags = {"hours": args.hours, "main": args.main, "clawd": args.clawd, "clawd_size": args.clawd_size,
              "clawd_style": args.clawd_style, "accessories": args.accessories}
     env_color = os.environ.get("AGENT_WATCH_CLAWD_COLOR") if args.clawd_color is None else None
     color = args.clawd_color if args.clawd_color is not None else env_color
@@ -1850,14 +2016,20 @@ def main():
     opts = options(project)
     big = is_kitty() and not args.no_big
     dirs = project_dirs(args.all, project) if args.all or project else []
-    agents = {}
+    agents, sessions = {}, {}
+    def look_for_sessions():
+        if opts.main and (args.all or project):
+            find_sessions(sessions, dirs, follower.pid if follower else None)
+        else:
+            sessions.clear()
     note = lambda: follower.note() if follower else None
     if args.once:
         discover(agents, dirs, opts.hours)
         for a in agents.values():
             a.update()
+        look_for_sessions()
         w, h = shutil.get_terminal_size((80, 40))
-        print("\n".join(frame(list(agents.values()), w, 10_000, 0, False, opts, project=project, note=note())))
+        print("\n".join(frame(list(agents.values()), w, 10_000, 0, False, opts, project=project, note=note(), sessions=list(sessions.values()))))
         return
     out = sys.stdout
     out.write("\x1b[?1049h\x1b[?25l\x1b]2;agent-watch\x07")
@@ -1900,6 +2072,7 @@ def main():
             if now - last_read > 1:
                 for a in agents.values():
                     a.update()
+                look_for_sessions()
                 last_read = now
             w, h = shutil.get_terminal_size((80, 40))
             if placer:
@@ -1911,7 +2084,7 @@ def main():
             if canvas:
                 canvas.measure()
                 canvas.clock = tick
-            draw = lambda: frame(list(agents.values()), w, h, tick, big, opts, project=project, note=note())
+            draw = lambda: frame(list(agents.values()), w, h, tick, big, opts, project=project, note=note(), sessions=list(sessions.values()))
             lines, graphics = draw(), ""
             if canvas:
                 lines, graphics = canvas.flush(lines, h)
