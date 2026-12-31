@@ -18,6 +18,7 @@ var help string
 // arguments are the command line. A nil or empty one was not given.
 type arguments struct {
 	all, done, once, split, noBig bool
+	demo                          bool
 	version, checkUpdate          bool
 	main, clawd, accessories      *bool
 	updateCheck, notify           *bool
@@ -31,7 +32,7 @@ type arguments struct {
 
 func parseArguments(args []string) (arguments, error) {
 	a := arguments{interval: 0.12}
-	switches := map[string]*bool{"all": &a.all, "done": &a.done, "once": &a.once, "split": &a.split, "no-big": &a.noBig, "help": &a.help,
+	switches := map[string]*bool{"all": &a.all, "done": &a.done, "once": &a.once, "split": &a.split, "demo": &a.demo, "no-big": &a.noBig, "help": &a.help,
 		"version": &a.version, "check-update": &a.checkUpdate}
 	choices := map[string]**bool{"main": &a.main, "clawd": &a.clawd, "accessories": &a.accessories, "update-check": &a.updateCheck, "notify": &a.notify}
 	word := func(to *string, allowed ...string) func(string) bool {

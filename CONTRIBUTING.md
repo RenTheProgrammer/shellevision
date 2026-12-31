@@ -25,6 +25,7 @@ Open panes keep running the program they started with: after a new build, quit w
 | `mux` | opening, following and moving a split, in kitty and tmux |
 | `terminal` | window size, keys, and whether the terminal draws images |
 | `config` | the settings |
+| `demo` | the made-up session of `--demo` |
 | `notify` | noticing what is news, and sending notifications |
 | `update` | looking for a newer release |
 | `ansi`, `clock`, `kit`, `phase` | coloured text, the time, small helpers and shared names |

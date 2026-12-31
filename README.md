@@ -27,6 +27,7 @@ agent-watch                        # agents of the project you are in
 agent-watch --split                # in a split next to your session (kitty or tmux)
 agent-watch --clawd-style pixel    # Clawd as pixel art, as in the pictures here
 agent-watch --all                  # agents of every project
+agent-watch --demo                 # a made-up session, to see what it is like
 ```
 
 Press `a` to also show finished agents and `q` to quit. `agent-watch --help` lists everything else.

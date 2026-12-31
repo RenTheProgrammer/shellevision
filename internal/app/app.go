@@ -13,6 +13,7 @@ import (
 
 	"github.com/RenTheProgrammer/shellevision/internal/clock"
 	"github.com/RenTheProgrammer/shellevision/internal/dashboard"
+	"github.com/RenTheProgrammer/shellevision/internal/demo"
 	"github.com/RenTheProgrammer/shellevision/internal/kit"
 	"github.com/RenTheProgrammer/shellevision/internal/mux"
 	"github.com/RenTheProgrammer/shellevision/internal/notify"
@@ -31,11 +32,14 @@ type program struct {
 	project          string
 	dirs             []string
 	agents, sessions map[string]*transcript.Agent
+	demo             *demo.Show // or nil
 }
 
 func newProgram(args arguments, envColour string) (*program, error) {
 	d := &program{args: args, envColour: envColour, agents: map[string]*transcript.Agent{}, sessions: map[string]*transcript.Agent{}}
-	if !args.all {
+	if args.demo {
+		d.demo = demo.New(clock.Now(), args.once)
+	} else if !args.all {
 		d.project = kit.Getwd()
 		if args.follow != "" {
 			d.follower = mux.NewFollower(args.follow)
@@ -51,13 +55,28 @@ func (d *program) open(showAll bool) (err error) {
 	d.opts.Version = update.Version
 	d.opts.Options, err = d.args.options(cmp.Or(d.project, kit.Getwd()), showAll, d.envColour)
 	d.dirs = nil
+	if d.demo != nil {
+		d.opts.Main, d.opts.Notify = true, nil // nobody waits for its news
+		return err
+	}
 	if d.args.all || d.project != "" {
 		d.dirs = transcript.ProjectDirs(d.args.all, d.project)
 	}
 	return err
 }
 
+// discover looks for new agents.
+func (d *program) discover() {
+	if d.demo == nil {
+		transcript.Discover(d.agents, d.dirs, d.opts.Hours)
+	}
+}
+
 func (d *program) read() {
+	if d.demo != nil {
+		d.agents, d.sessions = d.demo.Update(clock.Now())
+		return
+	}
 	transcript.UpdateAll(d.agents)
 	pid := 0
 	if d.follower != nil {
@@ -72,6 +91,9 @@ func (d *program) read() {
 
 func (d *program) view() dashboard.View {
 	v := dashboard.View{Agents: transcript.ByPath(d.agents), Sessions: transcript.ByPath(d.sessions), Project: d.project, Opts: &d.opts}
+	if d.demo != nil {
+		v.Project = "demo"
+	}
 	v.Big = !d.args.once && !d.args.noBig && mux.KittyTitle()
 	if d.follower != nil {
 		v.Note = d.follower.Note()
@@ -130,7 +152,7 @@ func (d *program) watch() error {
 			lastScan, lastRead = 0, 0
 		}
 		if now-lastScan > 3 {
-			transcript.Discover(d.agents, d.dirs, d.opts.Hours)
+			d.discover()
 			d.opts.Replaced = running.Replaced()
 			lastScan = now
 		}
@@ -250,7 +272,7 @@ func Run(args []string) error {
 	if !a.once {
 		return d.watch()
 	}
-	transcript.Discover(d.agents, d.dirs, d.opts.Hours)
+	d.discover()
 	d.read()
 	w, _ := terminal.PaneSize()
 	fmt.Println(strings.Join(d.view().Frame(w, 10_000, 0), "\n"))
