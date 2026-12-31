@@ -18,7 +18,7 @@
 curl -fsSL https://raw.githubusercontent.com/RenTheProgrammer/shellevision/main/install.sh | sh
 ```
 
-For Linux and macOS. Run it again to update.
+For Linux and macOS. Run it again to update. Panes that are open tell you to reopen them.
 
 ## Use
 

@@ -48,6 +48,7 @@ func newProgram(args arguments, envColour string) (*program, error) {
 
 // open reads the settings and looks up the directories of the current project.
 func (d *program) open(showAll bool) (err error) {
+	d.opts.Version = update.Version
 	d.opts.Options, err = d.args.options(cmp.Or(d.project, kit.Getwd()), showAll, d.envColour)
 	d.dirs = nil
 	if d.args.all || d.project != "" {
@@ -113,6 +114,7 @@ func (d *program) watch() error {
 			}
 		}()
 	}
+	running := update.Running()
 	interval := time.Duration(d.args.interval * float64(time.Second))
 	watcher := notify.NewWatcher(d.opts.Notify)
 	lastScan, lastRead := 0.0, 0.0
@@ -129,6 +131,7 @@ func (d *program) watch() error {
 		}
 		if now-lastScan > 3 {
 			transcript.Discover(d.agents, d.dirs, d.opts.Hours)
+			d.opts.Replaced = running.Replaced()
 			lastScan = now
 		}
 		if now-lastRead > 1 {

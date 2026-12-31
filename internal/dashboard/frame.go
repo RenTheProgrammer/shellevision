@@ -59,17 +59,38 @@ func header(width int, agents []*transcript.Agent, now float64, big bool, opts *
 		if left > 0 {
 			line += "   "
 		}
-		return []string{line + ansi.Foreground(ansi.Faint) + longest(left, hour+"  ·  "+keys, keys, hour) + ansi.Reset}
+		return []string{line + ansi.Foreground(ansi.Faint) + opts.footnote(left, hour, keys) + ansi.Reset}
 	}
 	lines := []string{line}
 	if big { // kitty text sizing protocol (OSC 66): double-size text spanning two rows
 		lines = []string{" \x1b]66;s=2;" + title + "\x07" + ansi.Foreground(ansi.Muted) + "   " + stats + ansi.Reset, ""}
 	}
-	bottom := longest(width-1, hour+"  ·  "+keys, keys, hour)
-	if note := opts.Newer + " is out"; opts.Newer != "" && ansi.Length(bottom)+5+ansi.Length(note) < width {
-		bottom += "  ·  " + ansi.Foreground(ansi.Amber) + note
+	return append(lines, " "+ansi.Foreground(ansi.Faint)+opts.footnote(width-1, hour, keys)+ansi.Reset, "")
+}
+
+// footnote is the faint part of the header: the time, the keys, the version, and in amber what there is to know about it.
+func (o *Settings) footnote(room int, hour, keys string) string {
+	const dot = "  ·  "
+	all := hour + dot + keys
+	full := all
+	if o.Version != "" {
+		full += dot + o.Version
 	}
-	return append(lines, " "+ansi.Foreground(ansi.Faint)+bottom+ansi.Reset, "")
+	if o.Replaced { // this matters more than all the rest
+		note := longest(room, "updated: quit and reopen", "updated")
+		rest := longest(room-ansi.Length(dot+note), full, all, keys, hour)
+		if rest != "" {
+			rest += dot
+		}
+		return rest + ansi.Foreground(ansi.Amber) + note
+	}
+	if o.Newer != "" {
+		note := o.Newer + " is out"
+		if rest := longest(room-ansi.Length(dot+note), full, all); rest != "" {
+			return rest + dot + ansi.Foreground(ansi.Amber) + note
+		}
+	}
+	return longest(room, full, all, keys, hour)
 }
 
 // layout puts the cards side by side where the pane is wide, and as long as fits: the first level at which all are visible.
@@ -133,8 +154,10 @@ func layout(cards []*transcript.Agent, width, height int, now float64, tick int,
 // Settings are the options of a run, and what is known of its terminal.
 type Settings struct {
 	config.Options
-	Sprites *Sprites // when the pixel style can be drawn
-	Newer   string   // the name of a newer release, if there is one
+	Sprites  *Sprites // when the pixel style can be drawn
+	Version  string   // of this program, for the header
+	Newer    string   // the name of a newer release, if there is one
+	Replaced bool     // the program's file is another one by now, so the pane should be reopened
 }
 
 // View is what the pane shows.
